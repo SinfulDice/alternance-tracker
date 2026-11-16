@@ -1,0 +1,44 @@
+# Local development only: these credentials are not secrets.
+#
+#   docker compose up -d                 -> starts PostgreSQL
+#   docker compose --profile api up -d   -> also runs the API in a container (dev mode)
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: alternance
+      POSTGRES_PASSWORD: alternance
+      POSTGRES_DB: alternance
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U alternance -d alternance']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Optional: the API in watch mode inside a container.
+  # It reuses the node_modules installed on your machine (run `pnpm install` first).
+  api:
+    profiles: ['api']
+    image: node:24-slim
+    user: node
+    working_dir: /app/apps/api
+    command: npm run dev
+    environment:
+      # Inside Docker, the database host is the service name, not localhost.
+      DATABASE_URL: postgresql://alternance:alternance@postgres:5432/alternance
+    ports:
+      - '3000:3000'
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:

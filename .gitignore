@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+
+# Secrets: never commit real environment files
+.env
+.env.*
+!.env.example
+
+# Prisma client generated from schema.prisma (rebuilt by `prisma generate`)
+apps/api/src/generated/
+
+# Local tool settings
+.claude/
+.impeccable/
+.playwright/
+.playwright-cli/
+
+*.log
+.DS_Store
