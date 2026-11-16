@@ -238,7 +238,6 @@ apps/api/
 - Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), **vérifié dans une vraie
   session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
   `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
-
 - Module `offers` : règles écrites dans `SPEC.md` (section 12, R110–R129, plus R83 côté `companies`),
   table `job_offers` créée (migration `add_job_offers`, clé étrangère vers `companies` en
   `ON DELETE RESTRICT`). **Pas encore de code ni de tests.**
