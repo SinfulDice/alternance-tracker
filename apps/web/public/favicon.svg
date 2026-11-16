@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Kanban board: three columns of different heights (SPEC R101) -->
+  <rect width="32" height="32" rx="6" fill="#16202e" />
+  <rect x="6" y="7" width="5" height="18" rx="1.5" fill="#f4f1ea" />
+  <rect x="13.5" y="7" width="5" height="11" rx="1.5" fill="#f4f1ea" />
+  <rect x="21" y="7" width="5" height="15" rx="1.5" fill="#e8a33d" />
+</svg>
