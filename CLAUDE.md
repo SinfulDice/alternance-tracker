@@ -235,8 +235,9 @@ apps/api/
 - Seed de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module.
-- Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), testé dans une
-  simulation Ubuntu 24.04 ; pas encore essayé dans une vraie session cloud.
+- Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), **vérifié dans une vraie
+  session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
+  `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
 
 **Pas fait (volontairement)** : tout le reste. Pas d'authentification, pas d'autres entités, pas de front.
 
