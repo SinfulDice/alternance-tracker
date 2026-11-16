@@ -172,6 +172,35 @@ describe('POST /companies', () => {
   });
 });
 
+describe('responses', () => {
+  const R60_FIELDS = [
+    'city',
+    'createdAt',
+    'id',
+    'name',
+    'notes',
+    'sector',
+    'size',
+    'updatedAt',
+    'website',
+  ];
+
+  it('R82: every route returns exactly the R60 fields', async () => {
+    const created = await createCompany({ city: 'Bordeaux' });
+    const responses = [
+      await app.inject({ method: 'GET', url: `${BASE}/${created.id}` }),
+      await app.inject({ method: 'PATCH', url: `${BASE}/${created.id}`, payload: { notes: 'Hi' } }),
+    ];
+
+    expect(Object.keys(created).sort()).toEqual(R60_FIELDS);
+    for (const response of responses) {
+      expect(Object.keys(response.json()).sort()).toEqual(R60_FIELDS);
+    }
+    const list = await app.inject({ method: 'GET', url: BASE });
+    expect(Object.keys(list.json().data[0]).sort()).toEqual(R60_FIELDS);
+  });
+});
+
 describe('GET /companies/:id', () => {
   it('R71: returns 200 with the company', async () => {
     const created = await createCompany();

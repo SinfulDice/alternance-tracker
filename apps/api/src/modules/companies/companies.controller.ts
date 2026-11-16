@@ -1,25 +1,35 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { toCompanyListResponse, toCompanyResponse } from './companies.presenter.js';
 import type {
   CompanyIdParams,
+  CompanyResponse,
   CreateCompanyInput,
   ListCompaniesQuery,
   UpdateCompanyInput,
 } from './companies.schemas.js';
 import * as companiesService from './companies.service.js';
+import type { Paginated } from '../../shared/http/pagination.js';
 
 /**
  * Controller: HTTP only (SPEC R14).
- * Each function reads the already-validated request, calls the service and
- * picks the HTTP status. No `if` about business rules here: errors thrown by
- * the service travel up to the central error handler.
+ * Each function reads the already-validated request, calls the service,
+ * shapes the result with the presenter (SPEC R16) and picks the HTTP status.
+ * No `if` about business rules here: errors thrown by the service travel up
+ * to the central error handler.
  */
 
-export async function list(request: FastifyRequest<{ Querystring: ListCompaniesQuery }>) {
-  return companiesService.listCompanies(request.query);
+export async function list(
+  request: FastifyRequest<{ Querystring: ListCompaniesQuery }>,
+): Promise<Paginated<CompanyResponse>> {
+  const page = await companiesService.listCompanies(request.query);
+  return toCompanyListResponse(page);
 }
 
-export async function getById(request: FastifyRequest<{ Params: CompanyIdParams }>) {
-  return companiesService.getCompany(request.params.id);
+export async function getById(
+  request: FastifyRequest<{ Params: CompanyIdParams }>,
+): Promise<CompanyResponse> {
+  const company = await companiesService.getCompany(request.params.id);
+  return toCompanyResponse(company);
 }
 
 export async function create(
@@ -27,13 +37,14 @@ export async function create(
   reply: FastifyReply,
 ) {
   const company = await companiesService.createCompany(request.body);
-  return reply.status(201).send(company);
+  return reply.status(201).send(toCompanyResponse(company));
 }
 
 export async function update(
   request: FastifyRequest<{ Params: CompanyIdParams; Body: UpdateCompanyInput }>,
-) {
-  return companiesService.updateCompany(request.params.id, request.body);
+): Promise<CompanyResponse> {
+  const company = await companiesService.updateCompany(request.params.id, request.body);
+  return toCompanyResponse(company);
 }
 
 export async function remove(

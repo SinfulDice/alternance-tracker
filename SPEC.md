@@ -38,6 +38,7 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R12** `[lint]` Seul un fichier `*.repository.ts` a le droit d'importer le client Prisma. Exceptions : `shared/db/`, `server.ts` (fermeture propre), les tests et le seed.
 - **R13** `[lint]` Un module n'importe jamais le repository d'un autre module (il passe par son service).
 - **R14** `[manuel]` Un controller ne contient aucune règle métier : il lit la requête, appelle le service, renvoie la réponse.
+- **R16** `[manuel]` Chaque module a un **presenter** (`*.presenter.ts`) qui transforme les données renvoyées par le service en réponse HTTP. C'est le controller qui l'appelle ; le service ne connaît pas le format des réponses. _(Ajoutée le 2026-11-16.)_
 - **R15** `[test]` Toutes les routes sont sous le préfixe `/api/v1`.
 
 ## 4. Configuration
@@ -102,6 +103,10 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R79** `[test]` `?city=` filtre sur la ville exacte, sans tenir compte des majuscules (`bordeaux` trouve `Bordeaux`).
 - **R80** `[test]` `?q=` cherche un morceau de texte dans le nom, sans tenir compte des majuscules. Les caractères `%` et `_` sont cherchés tels quels (pas de joker SQL) ; même chose pour `?city=` et pour l'unicité du nom (R66).
 - **R81** `[test]` `city` et `q` se combinent (les deux conditions doivent être vraies) et `meta.total` compte les résultats filtrés.
+
+### Réponses
+
+- **R82** `[test]` Une entreprise renvoyée par l'API (seule ou dans une liste) contient **exactement** les champs de R60, choisis un par un par le presenter : une colonne ajoutée plus tard en base (ex. `userId`) n'apparaît jamais dans l'API sans décision. Les dates sont du texte ISO 8601 en UTC (`2026-11-16T14:26:46.644Z`). _(Ajoutée le 2026-11-16.)_
 
 ## 9. Autres modules, docs, seed
 

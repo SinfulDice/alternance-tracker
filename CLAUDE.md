@@ -126,7 +126,8 @@ routes       quelle URL, quelle validation, quelle fonction du controller
    │
    ▼
 controller   HTTP uniquement : lit la requête, appelle le service, choisit le statut (201, 204…)
-   │
+   │   ▲
+   │   └── presenter   transforme le résultat du service en réponse JSON (champs choisis un par un)
    ▼
 service      règles métier : « introuvable », « nom déjà pris »… Ne connaît pas HTTP.
    │
@@ -171,6 +172,8 @@ apps/api/
   par ESLint).
 - **Seuls les `*.repository.ts` importent le client Prisma** (R12, vérifié par ESLint). Exceptions :
   `shared/db/`, `server.ts`, les tests, le seed.
+- **Le controller passe toujours par le presenter** pour répondre (R16, R82) : jamais un objet Prisma
+  envoyé tel quel, sinon toute nouvelle colonne (`userId`, `passwordHash`…) fuiterait dans l'API.
 - **Un controller ne contient aucune règle métier** (R14) et un service ne connaît ni `request` ni `reply`.
 - **Erreurs** : le service lance une classe de `shared/http/errors.ts` (`NotFoundError`, `ConflictError`,
   `ValidationError`, `ServiceUnavailableError`). Le handler central (`shared/http/error-handler.ts`) la
@@ -187,7 +190,7 @@ apps/api/
 1. Écrire les règles dans `SPEC.md` et les faire valider.
 2. Ajouter le modèle dans `prisma/schema.prisma`, puis `pnpm db:migrate`.
 3. Copier `src/modules/companies/` et renommer (`offers.routes.ts`, etc.).
-4. Adapter dans cet ordre : `schemas` → `repository` → `service` → `controller` → `routes`.
+4. Adapter dans cet ordre : `schemas` → `repository` → `service` → `presenter` → `controller` → `routes`.
 5. Enregistrer les routes dans `src/app.ts` : `api.register(offersRoutes, { prefix: '/offers' })`.
 6. Ajouter la nouvelle table dans `resetDatabase()` (`test/helpers.ts`).
 7. Écrire les tests (un ou plusieurs par règle), mettre à jour le README du module et ce fichier.
@@ -228,7 +231,7 @@ apps/api/
 - Fondations : monorepo, outillage, Docker Compose, config validée, erreurs, pagination, `GET /health`.
 - Module `companies` : CRUD complet (liste paginée avec `?city=` et `?q=`, lecture, création,
   modification, suppression).
-- 47 tests, tous verts. `pnpm lint` propre.
+- 51 tests, tous verts. `pnpm lint` propre.
 - Seed de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module.

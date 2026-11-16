@@ -12,6 +12,7 @@ copier ce dossier et adapter (voir « Ajouter un module » dans le `CLAUDE.md` �
 | `companies.routes.ts`     | Liste des URL, branche la validation et le controller                   |
 | `companies.controller.ts` | HTTP uniquement : lit la requête, appelle le service, choisit le statut |
 | `companies.service.ts`    | Règles métier (404, nom unique…)                                        |
+| `companies.presenter.ts`  | Transforme une entreprise en réponse JSON (champs choisis un par un)    |
 | `companies.repository.ts` | Seul fichier qui parle à la base                                        |
 | `companies.schemas.ts`    | Schémas Zod (entrées, sorties) et types dérivés                         |
 | `companies.test.ts`       | Tests d'intégration, nommés d'après les règles de `SPEC.md`             |

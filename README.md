@@ -29,7 +29,7 @@ curl "http://localhost:3000/api/v1/companies?city=bordeaux"
 ## Vérifier
 
 ```bash
-pnpm test    # 47 tests
+pnpm test    # 51 tests
 pnpm lint
 ```
 
