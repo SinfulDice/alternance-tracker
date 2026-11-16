@@ -28,6 +28,21 @@ et pouvoir le défendre à l'oral.
 6. Langue : **code, messages d'erreur de l'API et commits en anglais** ; **documentation en français** (R8).
 7. Avant de rendre la main : `pnpm lint`, `pnpm test`, et tester les routes pour de vrai (`curl`).
 
+### Préférences de l'auteur
+
+Ces règles viennent de ses consignes personnelles, qui ne sont **pas** chargées dans une session cloud :
+elles sont recopiées ici pour qu'elles s'appliquent partout.
+
+- Il apprend : expliquer **simplement**, avec de petits exemples, chaque nouvel outil, concept ou syntaxe
+  la première fois qu'il apparaît. Vérifier qu'il a suivi, l'inviter à poser des questions, et proposer un
+  court récapitulatif du code en fin de session.
+- **Avis honnête** : quand il demande ce que tu penses de son travail, dire la vérité (ce qui est bien, ce
+  qui ne va pas, comment l'améliorer), sans adoucir ni être blessant. Le prévenir s'il va faire une erreur,
+  même sans qu'il le demande.
+- **Demander avant les gros changements** (supprimer des fichiers, réorganiser) en expliquant le plan.
+- Ne jamais lire ni afficher de fichier `.env` ou de secret.
+- Ne pas changer de langage ou de framework sans lui demander.
+
 ## Stack
 
 | Besoin       | Outil                              | Remarque                                                                              |
@@ -73,6 +88,30 @@ docker compose --profile api up -d                 # variante : l'API aussi dans
 
 Après une modification de `apps/api/prisma/schema.prisma` : `pnpm db:migrate` (crée la migration,
 l'applique, régénère le client).
+
+## Sessions cloud (claude.ai/code)
+
+Le projet peut être ouvert dans une session Claude Code **dans le cloud** (navigateur, appli mobile,
+`claude --cloud`). La machine cloud clone le dépôt GitHub : **pousser ses commits avant** de lancer une
+session, sinon elle ne les voit pas.
+
+Préparation automatique : `.claude/settings.json` (commité) déclare un hook `SessionStart` qui lance
+`scripts/cloud/session-start.sh` à chaque démarrage de session. Ce script :
+
+- ne fait **rien** sur une machine locale (il sort tout de suite si `CLAUDE_CODE_REMOTE` ne vaut pas `true`) ;
+- installe Node.js 24 (l'image cloud n'a que Node 20 à 22) et pnpm à la version de `package.json` ;
+- démarre le **PostgreSQL 16 préinstallé** dans l'image cloud (pas Docker : plus rapide), crée l'utilisateur
+  `alternance` et les bases `alternance` et `alternance_test` ;
+- copie `apps/api/.env.example` vers `apps/api/.env`, lance `pnpm install` (sauté si rien n'a changé),
+  les migrations et le seed ;
+- écrit son journal dans `/tmp/cloud-session-start.log` et affiche une seule ligne de résumé.
+
+Si le résumé dit `Cloud setup FAILED`, lire le journal, corriger, puis relancer
+`bash scripts/cloud/session-start.sh`. Le script peut être relancé sans risque.
+
+Différence avec le local : PostgreSQL 16 dans le cloud, 17 en local (Docker). Sans effet pour l'instant.
+Les skills Impeccable et Playwright CLI (`.claude/skills/`) ne sont pas dans git, donc **absents du cloud** :
+faire le travail de design du front en local, ou les commiter le moment venu.
 
 ## Architecture
 
@@ -179,7 +218,8 @@ apps/api/
   chaque test. Les fichiers de test s'exécutent l'un après l'autre (une seule base).
 - **pnpm** bloque les scripts d'installation par défaut : les paquets autorisés sont listés dans
   `pnpm-workspace.yaml` (`allowBuilds`).
-- Le dossier `.claude/` (skills Impeccable, Playwright CLI) n'est **pas dans git**.
+- Dans `.claude/`, seul `settings.json` est dans git (préparation des sessions cloud). `settings.local.json`,
+  `skills/` et `agents/` restent sur la machine locale.
 
 ## État actuel (mis à jour le 2026-11-16)
 
@@ -192,6 +232,8 @@ apps/api/
 - Seed de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module.
+- Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), testé dans une
+  simulation Ubuntu 24.04 ; pas encore essayé dans une vraie session cloud.
 
 **Pas fait (volontairement)** : tout le reste. Pas d'authentification, pas d'autres entités, pas de front.
 

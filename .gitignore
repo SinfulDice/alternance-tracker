@@ -10,8 +10,10 @@ coverage/
 # Prisma client generated from schema.prisma (rebuilt by `prisma generate`)
 apps/api/src/generated/
 
-# Local tool settings
-.claude/
+# Local tool settings (.claude/settings.json IS shared: it prepares cloud sessions)
+.claude/settings.local.json
+.claude/skills/
+.claude/agents/
 .impeccable/
 .playwright/
 .playwright-cli/
