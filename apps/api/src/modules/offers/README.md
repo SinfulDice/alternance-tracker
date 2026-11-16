@@ -1,6 +1,6 @@
 # offers
 
-**État** : pas de code. Dossier réservé.
+**État** : règles écrites (`SPEC.md`, section 12) et table `job_offers` créée. Pas encore de code.
 
 **Responsabilité** : les offres d'alternance repérées, qu'on y ait candidaté ou non.
 

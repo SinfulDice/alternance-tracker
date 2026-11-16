@@ -13,6 +13,9 @@ export async function resetDatabase(): Promise<void> {
       'resetDatabase() must only run against a database whose name ends with "_test"',
     );
   }
+  // Offers first: the database refuses to delete a company that still has
+  // offers (foreign key with ON DELETE RESTRICT, SPEC R83).
+  await prisma.jobOffer.deleteMany();
   await prisma.company.deleteMany();
 }
 

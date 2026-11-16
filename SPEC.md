@@ -1,6 +1,7 @@
 # SPEC — Suivi de candidatures d'alternance
 
 Statut : **validé le 2026-11-16** (toute modification passe par ce fichier, puis les tests, puis le code).
+Section 12 (module `offers`) et R83 : ajoutées le 2026-11-16, à relire (les **⚠ CHOIX** surtout).
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -97,12 +98,14 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R73** `[test]` `PATCH /companies/:id` modifie seulement les champs envoyés et renvoie 200 avec l'entreprise à jour ; `updatedAt` change. 404 si elle n'existe pas.
 - **R74** `[test]` `PATCH` avec un corps vide (`{}`) → 400.
 - **R75** `[test]` `PATCH` peut remettre un champ facultatif à vide en envoyant `null`.
-- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 204 sans corps ; 404 si elle n'existe pas. (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
+- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 204 sans corps ; 404 si elle n'existe pas. Une entreprise qui a des offres ne peut pas être supprimée (R83). (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
 - **R77** `[test]` `GET /companies` renvoie la liste paginée (R40–R43).
 - **R78** `[test]` **⚠ CHOIX** La liste est triée par `name` de A à Z (puis par `id` pour un ordre stable).
 - **R79** `[test]` `?city=` filtre sur la ville exacte, sans tenir compte des majuscules (`bordeaux` trouve `Bordeaux`).
 - **R80** `[test]` `?q=` cherche un morceau de texte dans le nom, sans tenir compte des majuscules. Les caractères `%` et `_` sont cherchés tels quels (pas de joker SQL) ; même chose pour `?city=` et pour l'unicité du nom (R66).
 - **R81** `[test]` `city` et `q` se combinent (les deux conditions doivent être vraies) et `meta.total` compte les résultats filtrés.
+
+- **R83** `[test]` `DELETE /companies/:id` sur une entreprise qui a au moins une offre (section 12) → 409 `CONFLICT`, et rien n'est supprimé. Il faut d'abord supprimer ses offres. _(Ajoutée le 2026-11-16.)_
 
 ### Réponses
 
@@ -110,7 +113,7 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
 ## 9. Autres modules, docs, seed
 
-- **R90** `[manuel]` Les modules `identity`, `offers`, `applications`, `interviews`, `reminders`, `documents`, `insights` contiennent seulement un `README.md` (responsabilité, entités, futures routes). Aucun code.
+- **R90** `[manuel]` Les modules `identity`, `applications`, `interviews`, `reminders`, `documents`, `insights` contiennent seulement un `README.md` (responsabilité, entités, futures routes). Aucun code.
 - **R91** `[manuel]` `docs/domain.md` décrit les entités, leurs relations et la future machine à états des candidatures ; `docs/roadmap.md` liste les étapes futures.
 - **R92** `[manuel]` `pnpm db:seed` insère quelques entreprises bordelaises fictives ; le relancer ne crée pas de doublons.
 - **R93** `[manuel]` `CLAUDE.md` à la racine suffit pour reprendre le projet sans cette conversation, et contient la section « Règles front » recopiée telle quelle.
@@ -124,3 +127,38 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
 - Multi-utilisateurs : en v1, les entreprises n'ont pas de propriétaire. Quand `identity` arrivera, chaque donnée portera un `userId` et l'unicité du nom (R66) deviendra « par utilisateur ».
 - Suppression d'une entreprise liée à des candidatures (voir R76).
+
+## 12. Module `offers`
+
+_(Ajoutée le 2026-11-16.)_ Une offre d'alternance repérée, qu'on y ait candidaté ou non. Elle appartient
+toujours à une entreprise. Les règles reprennent celles de `companies` (section 8) quand rien d'autre
+n'est dit.
+
+### Données
+
+- **R110** `[test]` Une offre a : `id` (uuid généré par le serveur), `companyId`, `title`, `url`, `description`, `contractType`, `location`, `publishedAt`, `source`, `createdAt`, `updatedAt`.
+- **R111** `[test]` `title` est obligatoire : 1 à 200 caractères après suppression des espaces au début et à la fin.
+- **R112** `[test]` `companyId` est obligatoire et doit être un uuid. **⚠ CHOIX** S'il ne correspond à aucune entreprise → 400 `VALIDATION_ERROR` avec `details: [{ "path": "companyId", ... }]` (c'est la donnée envoyée qui est fausse, pas l'URL demandée). Vaut à la création et à la modification.
+- **R113** `[test]` `url`, `description`, `contractType`, `location`, `publishedAt`, `source` sont facultatifs ; absents, ils valent `null` dans la réponse.
+- **R114** `[test]` `url`, si elle est fournie, doit être une URL en `http://` ou `https://`.
+- **R115** `[test]` `contractType` vaut `APPRENTICESHIP` (contrat d'apprentissage) ou `PROFESSIONALIZATION` (contrat de professionnalisation). Toute autre valeur → 400.
+- **R116** `[test]` **⚠ CHOIX** `publishedAt` est une date sans heure, au format `AAAA-MM-JJ` (`2026-11-16`), envoyée et renvoyée telle quelle. Une date impossible (`2026-02-30`) → 400.
+- **R117** `[test]` **⚠ CHOIX** Longueurs maximales : `url` 500, `location` 100, `source` 100, `description` 20000.
+- **R118** `[test]` Deux offres ne peuvent pas avoir la même `url` (comparaison exacte) → 409 `CONFLICT`. Plusieurs offres sans `url` sont autorisées. Vaut à la création et à la modification.
+- **R119** `[test]` Un champ inconnu dans le corps de la requête → 400. `id`, `createdAt`, `updatedAt` ne peuvent pas être envoyés par le client.
+
+### Routes (toutes sous `/api/v1`)
+
+- **R120** `[test]` `POST /offers` crée l'offre et renvoie 201 avec l'offre complète.
+- **R121** `[test]` `GET /offers/:id` renvoie 200 avec l'offre, ou 404 si elle n'existe pas. Un `:id` qui n'est pas un uuid → 400 (comme R72).
+- **R122** `[test]` `PATCH /offers/:id` modifie seulement les champs envoyés et renvoie 200 avec l'offre à jour ; `updatedAt` change. 404 si elle n'existe pas. Un corps vide (`{}`) → 400. Un champ facultatif peut être remis à vide avec `null` ; `title` et `companyId` ne peuvent pas valoir `null`.
+- **R123** `[test]` `DELETE /offers/:id` supprime définitivement et renvoie 204 sans corps ; 404 si elle n'existe pas.
+- **R124** `[test]` `GET /offers` renvoie la liste paginée (R40–R43).
+- **R125** `[test]` **⚠ CHOIX** La liste est triée de la plus récemment ajoutée à la plus ancienne (`createdAt` décroissant, puis `id` pour un ordre stable).
+- **R126** `[test]` `?companyId=` ne garde que les offres de cette entreprise. Pas un uuid → 400. Une entreprise inconnue donne simplement une liste vide.
+- **R127** `[test]` `?q=` cherche un morceau de texte dans le titre, sans tenir compte des majuscules ; `%` et `_` sont cherchés tels quels (comme R80).
+- **R128** `[test]` `companyId` et `q` se combinent et `meta.total` compte les résultats filtrés.
+
+### Réponses
+
+- **R129** `[test]` Une offre renvoyée par l'API contient **exactement** les champs de R110, choisis un par un par le presenter (comme R82). `createdAt` et `updatedAt` sont du texte ISO 8601 en UTC ; `publishedAt` est au format `AAAA-MM-JJ` (R116).

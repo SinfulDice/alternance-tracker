@@ -149,7 +149,7 @@ apps/api/
     ├── modules/
     │   ├── companies/         # ✅ CRUD complet : le module de référence
     │   ├── identity/          # README seulement
-    │   ├── offers/            # README seulement
+    │   ├── offers/            # README seulement (règles et table prêtes)
     │   ├── applications/      # README seulement
     │   ├── interviews/        # README seulement
     │   ├── reminders/         # README seulement
@@ -239,10 +239,15 @@ apps/api/
   session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
   `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
 
+- Module `offers` : règles écrites dans `SPEC.md` (section 12, R110–R129, plus R83 côté `companies`),
+  table `job_offers` créée (migration `add_job_offers`, clé étrangère vers `companies` en
+  `ON DELETE RESTRICT`). **Pas encore de code ni de tests.**
+
 **Pas fait (volontairement)** : tout le reste. Pas d'authentification, pas d'autres entités, pas de front.
 
-**Prochaine étape probable** : le CRUD d'un deuxième module (`offers`) en suivant la recette ci-dessus,
-puis le lien entre une offre et son entreprise. Suivre l'ordre du cours.
+**Prochaine étape probable** : faire relire les **⚠ CHOIX** de la section 12 de `SPEC.md`, puis coder
+`offers` (étapes 3 à 7 de la recette ci-dessus). Le lien plus poussé entre une offre et son entreprise
+(relations entre modules) viendra plus tard. Suivre l'ordre du cours.
 
 **Décisions en attente** (détail dans `SPEC.md`, section 11) : sort d'une entreprise supprimée qui a des
 candidatures ; unicité du nom « par utilisateur » quand `identity` arrivera.

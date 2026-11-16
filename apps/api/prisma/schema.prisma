@@ -29,9 +29,41 @@ model Company {
   notes     String?
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
+  offers    JobOffer[]
 
   // A unique index on lower(name) is added by hand in the first migration
   // (SPEC R66): Prisma cannot describe an index on an expression.
   @@index([city])
   @@map("companies")
+}
+
+// French work-study contracts (SPEC R115).
+enum ContractType {
+  APPRENTICESHIP // contrat d'apprentissage
+  PROFESSIONALIZATION // contrat de professionnalisation
+}
+
+model JobOffer {
+  id           String        @id @default(uuid()) @db.Uuid
+  companyId    String        @map("company_id") @db.Uuid
+  title        String        @db.VarChar(200)
+  // Unique when present (SPEC R118). PostgreSQL allows many NULLs in a
+  // unique column, so offers without a URL are fine.
+  url          String?       @unique @db.VarChar(500)
+  description  String?       @db.VarChar(20000)
+  contractType ContractType? @map("contract_type")
+  location     String?       @db.VarChar(100)
+  // A calendar date with no time of day (SPEC R116).
+  publishedAt  DateTime?     @map("published_at") @db.Date
+  source       String?       @db.VarChar(100)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  // Restrict: the database itself refuses to delete a company that still
+  // has offers (SPEC R83), even if a bug skipped the check in the service.
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId])
+  @@index([createdAt])
+  @@map("job_offers")
 }
