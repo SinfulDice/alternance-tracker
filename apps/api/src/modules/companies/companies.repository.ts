@@ -1,4 +1,5 @@
 import type { Company } from '../../generated/prisma/client.js';
+import { isForeignKeyViolation } from '../../shared/db/errors.js';
 import { escapeLike } from '../../shared/db/like.js';
 import { prisma } from '../../shared/db/prisma.js';
 import type { CreateCompanyInput, UpdateCompanyInput } from './companies.schemas.js';
@@ -61,6 +62,16 @@ export function update(id: string, data: UpdateCompanyInput): Promise<Company> {
   return prisma.company.update({ where: { id }, data });
 }
 
-export async function remove(id: string): Promise<void> {
-  await prisma.company.delete({ where: { id } });
+/**
+ * Deletes a company. Returns `'still-referenced'` instead of deleting when the
+ * database refuses because other rows (offers) still point to it (SPEC R83).
+ */
+export async function remove(id: string): Promise<'deleted' | 'still-referenced'> {
+  try {
+    await prisma.company.delete({ where: { id } });
+    return 'deleted';
+  } catch (error) {
+    if (isForeignKeyViolation(error)) return 'still-referenced';
+    throw error; // anything else is a real problem: let it become a 500
+  }
 }

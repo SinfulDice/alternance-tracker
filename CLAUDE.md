@@ -149,7 +149,7 @@ apps/api/
     ├── modules/
     │   ├── companies/         # ✅ CRUD complet : le module de référence
     │   ├── identity/          # README seulement
-    │   ├── offers/            # README seulement (règles et table prêtes)
+    │   ├── offers/            # ✅ CRUD complet, lié à companies
     │   ├── applications/      # README seulement
     │   ├── interviews/        # README seulement
     │   ├── reminders/         # README seulement
@@ -231,22 +231,25 @@ apps/api/
 - Fondations : monorepo, outillage, Docker Compose, config validée, erreurs, pagination, `GET /health`.
 - Module `companies` : CRUD complet (liste paginée avec `?city=` et `?q=`, lecture, création,
   modification, suppression).
-- 51 tests, tous verts. `pnpm lint` propre.
+- 96 tests, tous verts. `pnpm lint` propre.
 - Seed de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module.
 - Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), **vérifié dans une vraie
   session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
   `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
-- Module `offers` : règles écrites dans `SPEC.md` (section 12, R110–R129, plus R83 côté `companies`),
-  table `job_offers` créée (migration `add_job_offers`, clé étrangère vers `companies` en
-  `ON DELETE RESTRICT`). **Pas encore de code ni de tests.**
+- Module `offers` : CRUD complet (liste paginée avec `?companyId=` et `?q=`), règles R110–R129 dans
+  `SPEC.md` (section 12). Une offre doit viser une entreprise existante (400 sinon) ; son URL est unique.
+- R83 : une entreprise qui a des offres ne peut pas être supprimée (409). C'est la clé étrangère
+  `ON DELETE RESTRICT` qui refuse ; le repository de `companies` reconnaît ce refus (erreur Prisma `P2003`,
+  `shared/db/errors.ts`) et le service le traduit en `ConflictError`. Ainsi `companies` ne dépend pas
+  d'`offers` (pas de dépendance circulaire).
 
 **Pas fait (volontairement)** : tout le reste. Pas d'authentification, pas d'autres entités, pas de front.
 
-**Prochaine étape probable** : faire relire les **⚠ CHOIX** de la section 12 de `SPEC.md`, puis coder
-`offers` (étapes 3 à 7 de la recette ci-dessus). Le lien plus poussé entre une offre et son entreprise
-(relations entre modules) viendra plus tard. Suivre l'ordre du cours.
+**Prochaine étape probable** : suivre l'ordre du cours. Candidats : les relations entre modules plus
+poussées (étape 2 de `docs/roadmap.md`, par exemple renvoyer le nom de l'entreprise avec l'offre), ou le
+CRUD du module suivant (`applications`). Suivre l'ordre du cours.
 
 **Décisions en attente** (détail dans `SPEC.md`, section 11) : sort d'une entreprise supprimée qui a des
 candidatures ; unicité du nom « par utilisateur » quand `identity` arrivera.

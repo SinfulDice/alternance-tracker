@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { companiesRoutes } from './modules/companies/companies.routes.js';
+import { offersRoutes } from './modules/offers/offers.routes.js';
 import { config } from './shared/config/env.js';
 import { pingDatabase } from './shared/db/health.js';
 import { registerErrorHandling } from './shared/http/error-handler.js';
@@ -26,6 +27,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     async (api) => {
       api.register(healthRoutes, { pingDatabase: options.pingDatabase ?? pingDatabase });
       api.register(companiesRoutes, { prefix: '/companies' });
+      api.register(offersRoutes, { prefix: '/offers' });
     },
     { prefix: '/api/v1' },
   );

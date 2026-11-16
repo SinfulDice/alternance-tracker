@@ -25,7 +25,7 @@ copier ce dossier et adapter (voir « Ajouter un module » dans le `CLAUDE.md` �
 | `GET`    | `/companies/:id` | 200, ou 404                                   |
 | `POST`   | `/companies`     | 201, ou 400 / 409 (nom déjà pris)             |
 | `PATCH`  | `/companies/:id` | 200, ou 400 / 404 / 409                       |
-| `DELETE` | `/companies/:id` | 204, ou 404                                   |
+| `DELETE` | `/companies/:id` | 204, ou 404 / 409 (a encore des offres, R83)  |
 
 ## Plus tard
 

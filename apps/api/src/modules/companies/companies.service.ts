@@ -31,6 +31,11 @@ export async function getCompany(id: string): Promise<Company> {
   return company;
 }
 
+/** Used by other modules, e.g. to check the company of an offer (SPEC R112). */
+export async function companyExists(id: string): Promise<boolean> {
+  return (await companiesRepository.findById(id)) !== null;
+}
+
 export async function createCompany(input: CreateCompanyInput): Promise<Company> {
   await assertNameIsFree(input.name);
   return companiesRepository.create(input);
@@ -46,7 +51,14 @@ export async function updateCompany(id: string, input: UpdateCompanyInput): Prom
 
 export async function deleteCompany(id: string): Promise<void> {
   await getCompany(id);
-  await companiesRepository.remove(id);
+  // SPEC R83: the database refuses to delete a company that still has offers.
+  // We let it decide instead of counting offers here: this module does not
+  // need to know the offers module, and the check cannot be fooled by two
+  // requests arriving at the same time.
+  const result = await companiesRepository.remove(id);
+  if (result === 'still-referenced') {
+    throw new ConflictError(`Company ${id} still has offers: delete them first`);
+  }
 }
 
 /**

@@ -349,6 +349,27 @@ describe('DELETE /companies/:id', () => {
     const response = await app.inject({ method: 'DELETE', url: `${BASE}/${UNKNOWN_ID}` });
     expect(response.statusCode).toBe(404);
   });
+
+  it('R83: refuses with 409 to delete a company that still has offers', async () => {
+    const created = await createCompany();
+    const offer = await app.inject({
+      method: 'POST',
+      url: '/api/v1/offers',
+      payload: { companyId: created.id, title: 'Backend developer' },
+    });
+    expect(offer.statusCode).toBe(201);
+
+    const refused = await app.inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.code).toBe('CONFLICT');
+    // Nothing was deleted.
+    expect((await app.inject({ url: `${BASE}/${created.id}` })).statusCode).toBe(200);
+
+    // Once its offers are gone, the company can be deleted.
+    await app.inject({ method: 'DELETE', url: `/api/v1/offers/${offer.json().id}` });
+    const deleted = await app.inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
+    expect(deleted.statusCode).toBe(204);
+  });
 });
 
 describe('GET /companies', () => {

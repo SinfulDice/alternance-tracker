@@ -10,7 +10,7 @@ d'une candidature. C'est de la documentation : seule l'entité `Company` existe 
 | `User`          | `identity`     | La personne qui cherche une alternance                     | plus tard |
 | `Company`       | `companies`    | Une entreprise ciblée                                      | **oui**   |
 | `Contact`       | `companies`    | Une personne dans une entreprise (RH, tuteur, développeur) | plus tard |
-| `JobOffer`      | `offers`       | Une annonce d'alternance repérée                           | plus tard |
+| `JobOffer`      | `offers`       | Une annonce d'alternance repérée                           | **oui**   |
 | `Application`   | `applications` | Une candidature envoyée (ou en préparation)                | plus tard |
 | `StatusHistory` | `applications` | Une ligne par changement de statut d'une candidature       | plus tard |
 | `Interview`     | `interviews`   | Un entretien pour une candidature                          | plus tard |

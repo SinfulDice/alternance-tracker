@@ -8,6 +8,7 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 - [x] Monorepo, outillage (TypeScript, ESLint, Prettier, Vitest), Docker Compose
 - [x] Socle partagé : config validée, client Prisma, erreurs, pagination, `GET /health`, logs
 - [x] Module `companies` : CRUD complet et testé (module de référence)
+- [x] Module `offers` : CRUD complet et testé, une offre appartient à une entreprise
 - [x] Squelette du front (`apps/web`), sans design
 
 ## À venir : le cœur (cours)
