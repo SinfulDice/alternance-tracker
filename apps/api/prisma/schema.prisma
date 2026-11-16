@@ -1,0 +1,37 @@
+// Database schema. Every change here must go through a migration:
+//   pnpm db:migrate
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// French company size categories (SPEC R64).
+enum CompanySize {
+  TPE // fewer than 10 employees
+  PME // 10 to 249
+  ETI // 250 to 4999
+  GE //  5000 and more
+}
+
+model Company {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @db.VarChar(200)
+  sector    String?      @db.VarChar(100)
+  city      String?      @db.VarChar(100)
+  website   String?      @db.VarChar(500)
+  size      CompanySize?
+  notes     String?
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  // A unique index on lower(name) is added by hand in the first migration
+  // (SPEC R66): Prisma cannot describe an index on an expression.
+  @@index([city])
+  @@map("companies")
+}

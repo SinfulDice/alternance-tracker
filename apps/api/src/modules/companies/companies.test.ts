@@ -1,0 +1,449 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeDatabase, resetDatabase, UNKNOWN_ID } from '../../../test/helpers.js';
+import { buildApp } from '../../app.js';
+import { companyResponseSchema, type CompanyResponse } from './companies.schemas.js';
+
+/**
+ * Integration tests: real app, real (test) database, fake HTTP requests sent
+ * with `app.inject()`. Each test name starts with the SPEC rule(s) it checks.
+ */
+
+const BASE = '/api/v1/companies';
+
+let app: FastifyInstance;
+
+beforeAll(() => {
+  app = buildApp();
+});
+beforeEach(resetDatabase); // every test starts with an empty table
+afterAll(async () => {
+  await app.close();
+  await closeDatabase();
+});
+
+/** Creates a company through the API and returns it. */
+async function createCompany(fields: Record<string, unknown> = {}): Promise<CompanyResponse> {
+  const response = await app.inject({
+    method: 'POST',
+    url: BASE,
+    payload: { name: 'Acme', ...fields },
+  });
+  expect(response.statusCode).toBe(201);
+  return response.json();
+}
+
+function expectValidationError(response: { statusCode: number; json: () => any }, path?: string) {
+  expect(response.statusCode).toBe(400);
+  const { error } = response.json();
+  expect(error.code).toBe('VALIDATION_ERROR');
+  expect(error.details.length).toBeGreaterThan(0);
+  if (path !== undefined) {
+    expect(error.details.map((detail: { path: string }) => detail.path)).toContain(path);
+  }
+}
+
+describe('POST /companies', () => {
+  it('R70 R60: creates a company and returns 201 with the full company', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: BASE,
+      payload: {
+        name: 'Garonne Digital',
+        sector: 'Web agency',
+        city: 'Bordeaux',
+        website: 'https://garonne-digital.example',
+        size: 'PME',
+        notes: 'Met at a meetup',
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    const company = companyResponseSchema.parse(response.json()); // exact shape, nothing more
+    expect(company).toMatchObject({
+      name: 'Garonne Digital',
+      sector: 'Web agency',
+      city: 'Bordeaux',
+      website: 'https://garonne-digital.example',
+      size: 'PME',
+      notes: 'Met at a meetup',
+    });
+  });
+
+  it('R62: optional fields left out come back as null', async () => {
+    const company = await createCompany({ name: 'Only A Name' });
+
+    expect(company).toMatchObject({
+      sector: null,
+      city: null,
+      website: null,
+      size: null,
+      notes: null,
+    });
+  });
+
+  it('R61: trims spaces around the name', async () => {
+    const company = await createCompany({ name: '   Acme   ' });
+    expect(company.name).toBe('Acme');
+  });
+
+  it('R61 R32: rejects a missing, empty, blank or too long name', async () => {
+    for (const payload of [{}, { name: '' }, { name: '   ' }, { name: 'x'.repeat(201) }]) {
+      const response = await app.inject({ method: 'POST', url: BASE, payload });
+      expectValidationError(response, 'name');
+    }
+  });
+
+  it('R61: accepts a name of exactly 200 characters', async () => {
+    const company = await createCompany({ name: 'x'.repeat(200) });
+    expect(company.name).toHaveLength(200);
+  });
+
+  it('R63: rejects a website that is not an http(s) URL', async () => {
+    for (const website of ['not a url', 'ftp://example.com', 'example.com']) {
+      const response = await app.inject({
+        method: 'POST',
+        url: BASE,
+        payload: { name: 'Acme', website },
+      });
+      expectValidationError(response, 'website');
+    }
+  });
+
+  it('R64: accepts every company size and rejects anything else', async () => {
+    for (const size of ['TPE', 'PME', 'ETI', 'GE']) {
+      const company = await createCompany({ name: `Company ${size}`, size });
+      expect(company.size).toBe(size);
+    }
+    const response = await app.inject({
+      method: 'POST',
+      url: BASE,
+      payload: { name: 'Acme', size: 'HUGE' },
+    });
+    expectValidationError(response, 'size');
+  });
+
+  it('R65: rejects optional fields that are too long', async () => {
+    const tooLong = {
+      sector: 'x'.repeat(101),
+      city: 'x'.repeat(101),
+      website: `https://example.com/${'x'.repeat(500)}`,
+      notes: 'x'.repeat(5001),
+    };
+    for (const [field, value] of Object.entries(tooLong)) {
+      const response = await app.inject({
+        method: 'POST',
+        url: BASE,
+        payload: { name: 'Acme', [field]: value },
+      });
+      expectValidationError(response, field);
+    }
+  });
+
+  it('R66 R31: rejects a name already used, ignoring letter case, with 409', async () => {
+    await createCompany({ name: 'Acme' });
+    const response = await app.inject({ method: 'POST', url: BASE, payload: { name: 'aCME' } });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('CONFLICT');
+  });
+
+  it('R66: names that differ by a real character are not confused (no SQL wildcard)', async () => {
+    await createCompany({ name: 'Acme_1' });
+    await createCompany({ name: 'AcmeX1' }); // "_" must not mean "any character"
+    await createCompany({ name: '100%' });
+    await createCompany({ name: '100 pour cent' });
+  });
+
+  it('R67: rejects unknown fields and server-managed fields', async () => {
+    for (const extra of [{ foo: 'bar' }, { id: UNKNOWN_ID }, { createdAt: '2020-01-01' }]) {
+      const response = await app.inject({
+        method: 'POST',
+        url: BASE,
+        payload: { name: 'Acme', ...extra },
+      });
+      expectValidationError(response);
+    }
+  });
+
+  it('R30: a request without a body gets the standard error format', async () => {
+    const response = await app.inject({ method: 'POST', url: BASE });
+    expectValidationError(response);
+  });
+});
+
+describe('GET /companies/:id', () => {
+  it('R71: returns 200 with the company', async () => {
+    const created = await createCompany();
+    const response = await app.inject({ method: 'GET', url: `${BASE}/${created.id}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(created);
+  });
+
+  it('R71 R31: returns 404 NOT_FOUND when it does not exist', async () => {
+    const response = await app.inject({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe('NOT_FOUND');
+  });
+
+  it('R72: an id that is not a uuid gets 400 on every :id route', async () => {
+    for (const method of ['GET', 'PATCH', 'DELETE'] as const) {
+      const response = await app.inject({
+        method,
+        url: `${BASE}/not-a-uuid`,
+        payload: method === 'PATCH' ? { name: 'New' } : undefined,
+      });
+      expectValidationError(response, 'id');
+    }
+  });
+});
+
+describe('PATCH /companies/:id', () => {
+  it('R73: changes only the fields sent and refreshes updatedAt', async () => {
+    const created = await createCompany({ name: 'Acme', city: 'Bordeaux', sector: 'Retail' });
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${BASE}/${created.id}`,
+      payload: { city: 'Mérignac' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    const updated = companyResponseSchema.parse(response.json());
+    expect(updated).toMatchObject({
+      id: created.id,
+      name: 'Acme',
+      city: 'Mérignac',
+      sector: 'Retail',
+    });
+    expect(updated.createdAt).toBe(created.createdAt);
+    expect(new Date(updated.updatedAt).getTime()).toBeGreaterThan(
+      new Date(created.updatedAt).getTime(),
+    );
+  });
+
+  it('R73: returns 404 when it does not exist', async () => {
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${BASE}/${UNKNOWN_ID}`,
+      payload: { city: 'Pessac' },
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('R74: rejects an empty body', async () => {
+    const created = await createCompany();
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${BASE}/${created.id}`,
+      payload: {},
+    });
+    expectValidationError(response);
+  });
+
+  it('R75: null clears an optional field', async () => {
+    const created = await createCompany({ city: 'Bordeaux', size: 'PME' });
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${BASE}/${created.id}`,
+      payload: { city: null, size: null },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ city: null, size: null });
+  });
+
+  it('R61: the name cannot be cleared or emptied', async () => {
+    const created = await createCompany();
+    for (const name of [null, '', '  ']) {
+      const response = await app.inject({
+        method: 'PATCH',
+        url: `${BASE}/${created.id}`,
+        payload: { name },
+      });
+      expectValidationError(response, 'name');
+    }
+  });
+
+  it('R66: rejects renaming to the name of another company with 409', async () => {
+    await createCompany({ name: 'Acme' });
+    const other = await createCompany({ name: 'Globex' });
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${BASE}/${other.id}`,
+      payload: { name: 'ACME' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('CONFLICT');
+  });
+
+  it('R66: a company can keep or re-case its own name', async () => {
+    const created = await createCompany({ name: 'Acme' });
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `${BASE}/${created.id}`,
+      payload: { name: 'ACME' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().name).toBe('ACME');
+  });
+
+  it('R67: rejects unknown fields and server-managed fields', async () => {
+    const created = await createCompany();
+    for (const payload of [{ foo: 'bar' }, { id: UNKNOWN_ID }, { updatedAt: '2020-01-01' }]) {
+      const response = await app.inject({
+        method: 'PATCH',
+        url: `${BASE}/${created.id}`,
+        payload,
+      });
+      expectValidationError(response);
+    }
+  });
+});
+
+describe('DELETE /companies/:id', () => {
+  it('R76: deletes for good and returns 204 with no body', async () => {
+    const created = await createCompany();
+    const response = await app.inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe('');
+
+    const after = await app.inject({ method: 'GET', url: `${BASE}/${created.id}` });
+    expect(after.statusCode).toBe(404);
+  });
+
+  it('R76: returns 404 when it does not exist', async () => {
+    const response = await app.inject({ method: 'DELETE', url: `${BASE}/${UNKNOWN_ID}` });
+    expect(response.statusCode).toBe(404);
+  });
+});
+
+describe('GET /companies', () => {
+  /** Creates companies named "Company 01", "Company 02"... */
+  async function createMany(count: number): Promise<void> {
+    for (let index = 1; index <= count; index++) {
+      await createCompany({ name: `Company ${String(index).padStart(2, '0')}` });
+    }
+  }
+
+  const names = (response: { json: () => any }): string[] =>
+    response.json().data.map((company: CompanyResponse) => company.name);
+
+  it('R77 R40: returns an empty page when there is no company', async () => {
+    const response = await app.inject({ method: 'GET', url: BASE });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: [], meta: { page: 1, limit: 20, total: 0 } });
+  });
+
+  it('R41: defaults to page 1 with 20 items', async () => {
+    await createMany(21);
+    const response = await app.inject({ method: 'GET', url: BASE });
+
+    expect(response.json().data).toHaveLength(20);
+    expect(response.json().meta).toEqual({ page: 1, limit: 20, total: 21 });
+  });
+
+  it('R40: page and limit select the right slice', async () => {
+    await createMany(5);
+    const response = await app.inject({ method: 'GET', url: `${BASE}?page=2&limit=2` });
+
+    expect(names(response)).toEqual(['Company 03', 'Company 04']);
+    expect(response.json().meta).toEqual({ page: 2, limit: 2, total: 5 });
+  });
+
+  it('R41: accepts limit=100', async () => {
+    const response = await app.inject({ method: 'GET', url: `${BASE}?limit=100` });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().meta.limit).toBe(100);
+  });
+
+  it('R42: rejects an invalid page or limit', async () => {
+    const invalid = [
+      'page=0',
+      'page=-1',
+      'page=abc',
+      'page=1.5',
+      'limit=0',
+      'limit=101',
+      'limit=x',
+    ];
+    for (const query of invalid) {
+      const response = await app.inject({ method: 'GET', url: `${BASE}?${query}` });
+      expectValidationError(response, query.split('=')[0]);
+    }
+  });
+
+  it('R43: a page after the last one is empty but keeps the real total', async () => {
+    await createMany(3);
+    const response = await app.inject({ method: 'GET', url: `${BASE}?page=9&limit=2` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: [], meta: { page: 9, limit: 2, total: 3 } });
+  });
+
+  it('R78: sorts by name from A to Z', async () => {
+    for (const name of ['Médoc Data', 'Aquitaine Soft', 'Zeste Studio']) {
+      await createCompany({ name });
+    }
+    const response = await app.inject({ method: 'GET', url: BASE });
+
+    expect(names(response)).toEqual(['Aquitaine Soft', 'Médoc Data', 'Zeste Studio']);
+  });
+
+  it('R79: ?city= matches the exact city, ignoring letter case', async () => {
+    await createCompany({ name: 'A', city: 'Bordeaux' });
+    await createCompany({ name: 'B', city: 'Bordeaux-Lac' });
+    await createCompany({ name: 'C', city: 'Pessac' });
+    await createCompany({ name: 'D' });
+    const response = await app.inject({ method: 'GET', url: `${BASE}?city=bordeaux` });
+
+    expect(names(response)).toEqual(['A']);
+    expect(response.json().meta.total).toBe(1);
+  });
+
+  it('R79: ?city= treats _ as a plain character', async () => {
+    await createCompany({ name: 'A', city: 'Le_Bouscat' });
+    await createCompany({ name: 'B', city: 'Le Bouscat' });
+    const response = await app.inject({ method: 'GET', url: `${BASE}?city=le_bouscat` });
+
+    expect(names(response)).toEqual(['A']);
+  });
+
+  it('R80: ?q= finds a piece of the name, ignoring letter case', async () => {
+    await createCompany({ name: 'Garonne Digital' });
+    await createCompany({ name: 'Digital Chartrons' });
+    await createCompany({ name: 'Pessac Robotics' });
+    const response = await app.inject({ method: 'GET', url: `${BASE}?q=DIGI` });
+
+    expect(names(response)).toEqual(['Digital Chartrons', 'Garonne Digital']);
+  });
+
+  it('R80: ?q= treats % and _ as plain characters, not wildcards', async () => {
+    await createCompany({ name: 'Acme' });
+    await createCompany({ name: '100% Web' });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${BASE}?q=${encodeURIComponent('%')}`,
+    });
+
+    expect(names(response)).toEqual(['100% Web']);
+  });
+
+  it('R81: city and q combine, and total counts the filtered results', async () => {
+    await createCompany({ name: 'Garonne Digital', city: 'Bordeaux' });
+    await createCompany({ name: 'Garonne Conseil', city: 'Bordeaux' });
+    await createCompany({ name: 'Digital Pessac', city: 'Pessac' });
+    const response = await app.inject({
+      method: 'GET',
+      url: `${BASE}?city=Bordeaux&q=digital&limit=1`,
+    });
+
+    expect(names(response)).toEqual(['Garonne Digital']);
+    expect(response.json().meta).toEqual({ page: 1, limit: 1, total: 1 });
+  });
+});
