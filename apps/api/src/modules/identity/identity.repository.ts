@@ -1,4 +1,5 @@
 import type { RefreshToken, User } from '../../generated/prisma/client.js';
+import { isUniqueViolation } from '../../shared/db/errors.js';
 import { prisma } from '../../shared/db/prisma.js';
 
 /**
@@ -19,12 +20,23 @@ export function findUserById(id: string): Promise<User | null> {
   return prisma.user.findUnique({ where: { id } });
 }
 
-export function createUser(data: {
+/**
+ * Returned instead of a user when the unique index on `email` refused the
+ * row: two sign-ups with the same email at the same instant (SPEC R39).
+ */
+export const DUPLICATE_EMAIL = 'duplicate-email';
+
+export async function createUser(data: {
   email: string;
   name: string;
   passwordHash: string;
-}): Promise<User> {
-  return prisma.user.create({ data });
+}): Promise<User | typeof DUPLICATE_EMAIL> {
+  try {
+    return await prisma.user.create({ data });
+  } catch (error) {
+    if (isUniqueViolation(error)) return DUPLICATE_EMAIL;
+    throw error; // not foreseen: stays a bug, becomes a 500 with no detail (R33)
+  }
 }
 
 export function updateUserName(id: string, name: string): Promise<User> {

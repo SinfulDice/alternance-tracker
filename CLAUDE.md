@@ -127,14 +127,14 @@ couches** (n-tiers). Une requête descend toujours dans le même sens :
 requête HTTP
    │
    ▼
-routes       quelle URL, quelle validation, quelle fonction du controller
+routes       quelle URL, quelle fonction du controller
    │
    ▼
-controller   HTTP uniquement : lit la requête, appelle le service, choisit le statut (201, 204…)
+controller   HTTP uniquement : passe la requête brute au service, envoie le succès { code, data }
    │   ▲
    │   └── presenter   transforme le résultat du service en réponse JSON (champs choisis un par un)
    ▼
-service      règles métier : « introuvable », « nom déjà pris »… Ne connaît pas HTTP.
+service      valide les entrées (Zod), règles métier, lance TOUTES les erreurs. Ne connaît pas HTTP.
    │
    ▼
 repository   seul endroit qui parle à la base (Prisma)
@@ -162,8 +162,10 @@ apps/api/
     │   └── insights/          # README seulement (lecture seule)
     ├── shared/
     │   ├── config/env.ts      # variables d'environnement validées au démarrage
-    │   ├── db/                # client Prisma, ping, escapeLike
-    │   ├── http/              # erreurs, handler central, validation, pagination, /health, auth.ts (JWT)
+    │   ├── db/                # client Prisma, ping, escapeLike, erreurs Prisma prévues (errors.ts)
+    │   ├── http/              # erreurs, handler central, réponses de succès, pagination, auth.ts (JWT)
+    │   ├── validation/        # parseInput() : la validation Zod appelée par les services
+    │   ├── health/            # GET /health (routes, controller, service)
     │   └── events/            # bus d'événements (vide)
     ├── jobs/                  # tâches planifiées (vide)
     ├── generated/             # client Prisma généré (pas dans git)
@@ -179,21 +181,33 @@ apps/api/
   `shared/db/`, `server.ts`, les tests, le seed.
 - **Le controller passe toujours par le presenter** pour répondre (R16, R82) : jamais un objet Prisma
   envoyé tel quel, sinon toute nouvelle colonne (`userId`, `passwordHash`…) fuiterait dans l'API.
-- **Un controller ne contient aucune règle métier** (R14) et un service ne connaît ni `request` ni `reply`.
-- **Erreurs** : le service lance une classe de `shared/http/errors.ts` (`NotFoundError`, `ConflictError`,
-  `ValidationError`, `ServiceUnavailableError`). Le handler central (`shared/http/error-handler.ts`) la
-  traduit en HTTP. Jamais de `reply.status(404)` écrit à la main.
-- **Format d'erreur unique** : `{ "error": { "code", "message", "details"? } }`.
-- **Format de liste unique** : `?page=&limit=` → `{ "data": [...], "meta": { "page", "limit", "total" } }`
-  (helpers dans `shared/http/pagination.ts`).
+- **Un controller ne contient aucune règle métier ni validation** (R14) et un service ne connaît ni
+  `request` ni `reply`.
+- **Les succès sont envoyés par les controllers** (R37, vérifié par ESLint), avec `sendData` /
+  `sendPage` de `shared/http/responses.ts` : `{ "code", "data", "meta"? }` (R36). Rien à renvoyer →
+  `sendData(reply, null)`, 200, jamais 204 (R29).
+- **Une erreur vient toujours d'un service** (R38, vérifié par ESLint) : seuls les `*.service.ts` importent
+  les classes de `shared/http/errors.ts`, avec un `errCode` précis du tableau R31
+  (`new NotFoundError('COMPANY_NOT_FOUND', ...)`). Un nouveau cas d'erreur = une ligne dans R31 **et** le
+  type union de la classe. Le handler central (`shared/http/error-handler.ts`) la traduit en HTTP ; il ne
+  crée lui-même que `ROUTE_NOT_FOUND`, `BAD_REQUEST`, `REQUEST_ERROR` et `INTERNAL_ERROR`.
+- **Format d'erreur unique** : `{ "code", "message", "fields"?, "errCode" }`, à plat (R30). `fields` est un
+  objet « champ → message » (R32).
+- **Pas d'erreur de la base vers le client** (R39) : un refus prévisible (doublon `P2002`, via
+  `shared/db/errors.ts`) est attrapé dans le repository, qui renvoie une valeur (`DUPLICATE_NAME`…) ; le
+  service lance alors l'erreur métier. Le reste devient un 500 sans détail.
+- **Format de liste unique** : `?page=&limit=` → `{ "code": 200, "data": [...], "meta": { "page", "limit",
+"total" } }` (helpers dans `shared/http/pagination.ts` et `responses.ts`).
 - **Toutes les routes sont sous `/api/v1`**.
 - **Authentification** (R140) : dans `app.ts`, toute route enregistrée dans le bloc `protectedApi` exige un
-  access token (hook `authenticate` de `shared/http/auth.ts`). Seuls `/health` et `/auth/*` sont publics.
+  access token (hook `authenticate` de `modules/identity/identity.hooks.ts`, qui fait décider
+  `identityService.checkAccessToken`). Seuls `/health` et `/auth/*` sont publics.
 - **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentUserId(request)`,
   le passe au service, et **chaque requête du repository filtre sur `userId`**. La donnée d'un autre
   utilisateur donne 404, jamais 403.
-- **Validation** : schémas Zod dans `*.schemas.ts`, branchés dans `*.routes.ts` avec
-  `validate({ params, query, body })`. Le controller reçoit des données déjà propres.
+- **Validation** (R38) : schémas Zod dans `*.schemas.ts`. Le controller passe `request.params`,
+  `request.query`, `request.body` **bruts** au service, qui les reçoit en `unknown` et les vérifie en
+  premier avec `parseInput(schema, data)` (`shared/validation/parse-input.ts`).
 
 ### Ajouter un module (recette)
 
@@ -202,7 +216,9 @@ apps/api/
    `pnpm db:migrate`.
 3. Copier `src/modules/companies/` et renommer (`offers.routes.ts`, etc.).
 4. Adapter dans cet ordre : `schemas` → `repository` → `service` → `presenter` → `controller` → `routes`.
-   Garder le `userId` à chaque étape, comme `companies`.
+   Garder le `userId` à chaque étape, comme `companies`. Le service valide avec `parseInput`, lance les
+   erreurs avec de nouveaux `errCode` (à ajouter dans R31 et dans `errors.ts`) ; le controller répond avec
+   `sendData` / `sendPage`.
 5. Enregistrer les routes dans `src/app.ts`, **dans le bloc protégé** :
    `protectedApi.register(offersRoutes, { prefix: '/offers' })`.
 6. Ajouter la nouvelle table dans `resetDatabase()` (`test/helpers.ts`), avant `user` (clé étrangère).
@@ -254,7 +270,11 @@ apps/api/
 - Module `identity` (2026-11-18, étape du cours) : inscription, connexion, access token JWT de 15 min,
   refresh token de 7 jours en cookie httpOnly avec rotation, logout, `GET/PATCH /me`, argon2. Chaque
   entreprise appartient à un utilisateur, isolation stricte. Branche `feat/identity-jwt`.
-- 86 tests, tous verts. `pnpm lint` propre. Testé pour de vrai avec `curl`.
+- Format des réponses (2026-11-18, consigne du cours, SPEC section 5) : succès `{ code, data, meta? }`,
+  erreurs `{ code, message, fields?, errCode }` avec des `errCode` précis, validation dans les services,
+  doublons simultanés traduits en 409 (R39), règles R37/R38 vérifiées par ESLint. Branche
+  `feat/response-format`.
+- 104 tests, tous verts. `pnpm lint` propre. Testé pour de vrai avec `curl`.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module, et `docs/explications/`
@@ -270,7 +290,8 @@ changement d'email ou de mot de passe, pas de limite de tentatives de connexion 
 puis le lien entre une offre et son entreprise. Suivre l'ordre du cours.
 
 **Décisions en attente** (détail dans `SPEC.md`, section 12) : sort d'une entreprise supprimée qui a des
-candidatures ; les évolutions de l'auth listées en section 12.
+candidatures ; les évolutions de l'auth listées en section 12 ; le portage du module `offers` de la branche
+`claude/vigilant-hypatia-g3t4j8` (écrit avant l'auth, à adapter).
 
 ## Règles front
 

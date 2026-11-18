@@ -9,10 +9,10 @@ C'est la contrainte du cours. Deux idées sont combinées :
    **un seul rôle** et ne parle qu'à la couche juste en dessous.
 
 ```
-routes      → quelle URL, quelle validation, quelle fonction
-controller  → HTTP seulement : lit la requête, choisit le statut (201, 204…)
+routes      → quelle URL, quelle fonction du controller
+controller  → HTTP seulement : passe la requête au service, envoie le succès { code, data }
   presenter → transforme le résultat en JSON
-service     → les règles métier (« introuvable », « nom déjà pris »)
+service     → valide les données, applique les règles métier, lance TOUTES les erreurs
 repository  → le seul endroit qui parle à la base
 ```
 
@@ -48,57 +48,68 @@ Les schémas **Zod** décrivent ce que l'API accepte et renvoie.
 
 ### `companies.routes.ts` : la table des matières
 
-Chaque route dit : _cette URL → validée par ce schéma → traitée par cette fonction_.
+Chaque route dit : _cette méthode + cette URL → traitée par cette fonction_ (`companies.routes.ts:10-16`).
 
 ```ts
-app.post('/', { preValidation: validate({ body: createCompanySchema }) }, controller.create);
+app.post('/', controller.create);
+app.patch('/:id', controller.update);
 ```
 
-- `preValidation` est un **hook** Fastify : une fonction qui s'exécute _avant_ le controller.
-- `validate(...)` (expliqué dans le document 4) vérifie le corps de la requête et le remplace par sa
-  version nettoyée.
-- Les `<{ Body: CreateCompanyInput }>` (`companies.routes.ts:33`) indiquent à TypeScript ce que contiendra
-  la requête une fois validée.
+`:id` est un **paramètre d'URL** : pour `PATCH /companies/42`, Fastify range `42` dans
+`request.params.id`. Il n'y a plus de validation ici : c'est le service qui vérifie les données (R38,
+document 4).
 
 ### `companies.controller.ts` : HTTP et rien d'autre
 
 ```ts
-export async function create(request, reply) {
+export async function create(request: FastifyRequest, reply: FastifyReply) {
   const company = await companiesService.createCompany(currentUserId(request), request.body);
-  return reply.status(201).send(toCompanyResponse(company));
+  return sendData(reply, toCompanyResponse(company), 201);
 }
 ```
 
-(`companies.controller.ts:37-43`). Trois étapes : lire la requête, appeler le service, répondre.
-`currentUserId(request)` (`shared/http/auth.ts:51`) donne l'id de l'utilisateur connecté, lu dans son
-jeton JWT : le controller le passe au service, qui le passe au repository (voir le document 6).
-Il n'y a **aucun `if` métier** (R14). Si le nom est déjà pris, c'est le service qui lance l'erreur,
-et le controller ne s'en occupe pas.
+(`companies.controller.ts:27-30`). Trois étapes : passer la requête au service, mettre le résultat en forme
+avec le presenter, envoyer le succès avec `sendData` (`{ "code": 201, "data": … }`, document 4).
 
-Quand une fonction **renvoie** une valeur (`:23-28`), Fastify l'envoie avec le statut 200 par défaut.
-`reply.status(...)` sert seulement quand on veut un autre statut (201 « créé », 204 « vide »).
+- `request.body` est passé **tel quel** : le controller ne vérifie rien, le service s'en charge (R38).
+- `currentUserId(request)` (`shared/http/auth.ts:38`) donne l'id de l'utilisateur connecté, lu dans son
+  jeton JWT : le controller le passe au service, qui le passe au repository (voir le document 6).
+- Il n'y a **aucun `if`** ni aucune erreur (R14). Si le nom est déjà pris, c'est le service qui lance
+  l'erreur, et elle remonte toute seule jusqu'au gestionnaire central.
+
+Seuls les controllers envoient des succès (R37) : `sendData` pour un résultat, `sendPage` pour une liste
+(`:17-20`). Une suppression renvoie `sendData(reply, null)` (`:41-44`).
 
 ### `companies.service.ts` : les règles métier
 
-Le service reçoit des données simples, applique les règles, et renvoie des données simples. Il ne connaît
+Le service reçoit les données **brutes** de la requête (type `unknown`), les **valide** avec Zod, applique
+les règles, et renvoie des données simples. Toutes les erreurs viennent de lui (R38). Il ne connaît
 **ni `request` ni `reply`** : on pourrait l'appeler depuis un script ou une tâche planifiée.
 
-- `companies.service.ts:33-40` : `getCompany` lance une `NotFoundError` si l'entreprise n'existe pas,
-  **ou si elle appartient à un autre utilisateur** : même réponse, pour ne rien révéler (R152).
-- `:47-57` : `updateCompany` vérifie d'abord que l'entreprise existe (en réutilisant `getCompany`), puis
-  que le nouveau nom est libre.
-- `:72-77` : `assertNameIsFree` applique la règle R66 (pas deux fois le même nom **chez un même
-  utilisateur**, R153). Le paramètre `exceptId`
-  permet à une entreprise de garder son propre nom quand on la modifie.
+- `companies.service.ts:45-51` : `createCompany` valide le corps (`parseInput`, document 4), vérifie que
+  le nom est libre, crée l'entreprise. Si la base a quand même refusé un doublon (deux requêtes au même
+  instant), le repository répond `DUPLICATE_NAME` et le service lance le même 409 (`:49`, R39).
+- `:79-85` : `findOwnCompany` lance une `NotFoundError('COMPANY_NOT_FOUND', …)` si l'entreprise n'existe
+  pas, **ou si elle appartient à un autre utilisateur** : même réponse, pour ne rien révéler (R152).
+  Elle n'est pas exportée : elle reçoit un id déjà vérifié, et sert à `getCompany`, `updateCompany` et
+  `deleteCompany`.
+- `:53-68` : `updateCompany` valide l'id puis le corps, vérifie que l'entreprise existe, puis que le nouveau
+  nom est libre.
+- `:95-100` : `assertNameIsFree` applique la règle R66 (pas deux fois le même nom **chez un même
+  utilisateur**, R153). Le paramètre `exceptId` permet à une entreprise de garder son propre nom quand on la
+  modifie.
 
 ### `companies.repository.ts` : le seul qui parle à la base
 
-- `companies.repository.ts:51-53` : `findById` → `prisma.company.findFirst({ where: { id, userId } })`.
+- `companies.repository.ts:59-61` : `findById` → `prisma.company.findFirst({ where: { id, userId } })`.
   Le filtre `userId` fait qu'un utilisateur ne peut même pas _trouver_ l'entreprise d'un autre.
-- `:20-48` : `findMany` construit le filtre (dont `userId`, `:29`), puis lance **deux requêtes dans une transaction**
-  (`$transaction`, `:37`) : la page demandée et le nombre total. La transaction garantit que les deux
+- `:28-56` : `findMany` construit le filtre (dont `userId`, `:37`), puis lance **deux requêtes dans une transaction**
+  (`$transaction`, `:45`) : la page demandée et le nombre total. La transaction garantit que les deux
   résultats décrivent la base au même moment.
-- Pas de règle métier ici : seulement « lis ceci », « écris cela ».
+- `:71-81` et `:86-96` : `create` et `update` reconnaissent un doublon refusé par la base et renvoient
+  `DUPLICATE_NAME` au lieu de planter (R39, document 4).
+- Pas de règle métier ici, et **aucune erreur métier** : seulement « lis ceci », « écris cela », « la base a
+  refusé un doublon ».
 
 Seuls les fichiers `*.repository.ts` ont le droit d'importer Prisma (R12). C'est **ESLint qui le vérifie**
 (document 5) : si tu l'importes dans un service, `pnpm lint` échoue.
@@ -135,4 +146,4 @@ companiesService.createCompany(...);
   qu'une entreprise existe, il appellera `companiesService.getCompany(id)`. Ainsi, la règle « introuvable
   → 404 » reste écrite à un seul endroit.
 - `shared/` contient ce qui n'appartient à aucun sujet métier : la config, la connexion à la base, les
-  erreurs, la pagination.
+  erreurs, les réponses, la validation, la pagination, la route de santé.

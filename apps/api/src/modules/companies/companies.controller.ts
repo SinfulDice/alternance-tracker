@@ -1,62 +1,44 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { toCompanyListResponse, toCompanyResponse } from './companies.presenter.js';
-import type {
-  CompanyIdParams,
-  CompanyResponse,
-  CreateCompanyInput,
-  ListCompaniesQuery,
-  UpdateCompanyInput,
-} from './companies.schemas.js';
-import * as companiesService from './companies.service.js';
 import { currentUserId } from '../../shared/http/auth.js';
-import type { Paginated } from '../../shared/http/pagination.js';
+import { sendData, sendPage } from '../../shared/http/responses.js';
+import { toCompanyListResponse, toCompanyResponse } from './companies.presenter.js';
+import * as companiesService from './companies.service.js';
 
 /**
  * Controller: HTTP only (SPEC R14).
- * Each function reads the already-validated request, calls the service,
- * shapes the result with the presenter (SPEC R16) and picks the HTTP status.
+ * Each function passes the raw request data to the service (which validates
+ * it, SPEC R38), shapes the result with the presenter (SPEC R16) and sends
+ * the success with its status (SPEC R36, R37).
  * `currentUserId(request)` is the user of the access token (SPEC R150).
- * No `if` about business rules here: errors thrown by the service travel up
- * to the central error handler.
+ * No `if`, no error here: errors thrown by the service travel up to the
+ * central error handler.
  */
 
-export async function list(
-  request: FastifyRequest<{ Querystring: ListCompaniesQuery }>,
-): Promise<Paginated<CompanyResponse>> {
+export async function list(request: FastifyRequest, reply: FastifyReply) {
   const page = await companiesService.listCompanies(currentUserId(request), request.query);
-  return toCompanyListResponse(page);
+  return sendPage(reply, toCompanyListResponse(page));
 }
 
-export async function getById(
-  request: FastifyRequest<{ Params: CompanyIdParams }>,
-): Promise<CompanyResponse> {
-  const company = await companiesService.getCompany(currentUserId(request), request.params.id);
-  return toCompanyResponse(company);
+export async function getById(request: FastifyRequest, reply: FastifyReply) {
+  const company = await companiesService.getCompany(currentUserId(request), request.params);
+  return sendData(reply, toCompanyResponse(company));
 }
 
-export async function create(
-  request: FastifyRequest<{ Body: CreateCompanyInput }>,
-  reply: FastifyReply,
-) {
+export async function create(request: FastifyRequest, reply: FastifyReply) {
   const company = await companiesService.createCompany(currentUserId(request), request.body);
-  return reply.status(201).send(toCompanyResponse(company));
+  return sendData(reply, toCompanyResponse(company), 201);
 }
 
-export async function update(
-  request: FastifyRequest<{ Params: CompanyIdParams; Body: UpdateCompanyInput }>,
-): Promise<CompanyResponse> {
+export async function update(request: FastifyRequest, reply: FastifyReply) {
   const company = await companiesService.updateCompany(
     currentUserId(request),
-    request.params.id,
+    request.params,
     request.body,
   );
-  return toCompanyResponse(company);
+  return sendData(reply, toCompanyResponse(company));
 }
 
-export async function remove(
-  request: FastifyRequest<{ Params: CompanyIdParams }>,
-  reply: FastifyReply,
-) {
-  await companiesService.deleteCompany(currentUserId(request), request.params.id);
-  return reply.status(204).send();
+export async function remove(request: FastifyRequest, reply: FastifyReply) {
+  await companiesService.deleteCompany(currentUserId(request), request.params);
+  return sendData(reply, null); // SPEC R29, R76: 200 { code: 200, data: null }
 }

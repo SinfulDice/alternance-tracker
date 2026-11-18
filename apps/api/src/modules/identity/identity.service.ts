@@ -2,9 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import { config } from '../../shared/config/env.js';
 import { ConflictError, UnauthorizedError } from '../../shared/http/errors.js';
+import { parseInput } from '../../shared/validation/parse-input.js';
 import * as identityRepository from './identity.repository.js';
-import type { User } from './identity.repository.js';
-import type { LoginInput, RegisterInput, UpdateMeInput } from './identity.schemas.js';
+import { DUPLICATE_EMAIL, type User } from './identity.repository.js';
+import { loginSchema, registerSchema, updateMeSchema } from './identity.schemas.js';
 
 /**
  * Service: the business rules of accounts and sessions.
@@ -12,32 +13,45 @@ import type { LoginInput, RegisterInput, UpdateMeInput } from './identity.schema
  * token nor write the cookie (that is how the identity TRAVELS over HTTP, so
  * the controller does it). It decides WHO is authenticated and manages the
  * sessions stored in the database.
+ *
+ * SPEC R38: every error comes from here, validation included: the public
+ * functions receive the raw body (`unknown`) and check it with Zod first.
  */
 
 /** A user who just proved their identity, and the refresh token of their new session. */
 export type Session = { user: User; refreshToken: string };
 
-const INVALID_CREDENTIALS = 'Invalid email or password'; // SPEC R124
-const INVALID_REFRESH_TOKEN = 'Missing, invalid or expired refresh token'; // SPEC R132
+// Built by functions: an Error records where it was created, so each throw gets a fresh one.
+const invalidCredentials = () =>
+  new UnauthorizedError('INVALID_CREDENTIALS', 'Invalid email or password'); // SPEC R124 (same message in both cases)
+const invalidRefreshToken = () =>
+  new UnauthorizedError('INVALID_REFRESH_TOKEN', 'Missing, invalid or expired refresh token'); // SPEC R132
+const emailAlreadyUsed = () =>
+  new ConflictError('EMAIL_ALREADY_USED', 'An account with this email already exists'); // SPEC R122
 
 /** SPEC R113: argon2id, the variant recommended today. The salt is included in the result. */
 export function hashPassword(password: string): Promise<string> {
   return argon2.hash(password, { type: argon2.argon2id });
 }
 
-export async function register(input: RegisterInput): Promise<Session> {
+export async function register(rawBody: unknown): Promise<Session> {
+  const input = parseInput(registerSchema, rawBody); // SPEC R121
   if (await identityRepository.findUserByEmail(input.email)) {
-    throw new ConflictError('An account with this email already exists'); // SPEC R122
+    throw emailAlreadyUsed();
   }
   const user = await identityRepository.createUser({
     email: input.email,
     name: input.name,
     passwordHash: await hashPassword(input.password),
   });
+  // The check above passed, but another sign-up with the same email may have
+  // been saved in the meantime: the database index caught it (SPEC R39).
+  if (user === DUPLICATE_EMAIL) throw emailAlreadyUsed();
   return { user, refreshToken: await openSession(user.id) }; // SPEC R120: logged in at once
 }
 
-export async function login(input: LoginInput): Promise<Session> {
+export async function login(rawBody: unknown): Promise<Session> {
+  const input = parseInput(loginSchema, rawBody);
   const user = await identityRepository.findUserByEmail(input.email);
 
   // When the email is unknown we still run a (useless) password check, so the
@@ -47,7 +61,7 @@ export async function login(input: LoginInput): Promise<Session> {
   const passwordIsRight = await argon2.verify(passwordHash, input.password);
 
   if (!user || !passwordIsRight) {
-    throw new UnauthorizedError(INVALID_CREDENTIALS); // same message in both cases
+    throw invalidCredentials();
   }
   return { user, refreshToken: await openSession(user.id) };
 }
@@ -57,16 +71,16 @@ export async function login(input: LoginInput): Promise<Session> {
  * The old token is deleted (rotation), so a stolen token works only once.
  */
 export async function refresh(refreshToken: string | undefined): Promise<Session> {
-  if (!refreshToken) throw new UnauthorizedError(INVALID_REFRESH_TOKEN);
+  if (!refreshToken) throw invalidRefreshToken();
 
   const stored = await identityRepository.findRefreshTokenByHash(fingerprint(refreshToken));
-  if (!stored) throw new UnauthorizedError(INVALID_REFRESH_TOKEN);
+  if (!stored) throw invalidRefreshToken();
 
   // Delete it in every case: an expired token is useless, a valid one is rotated.
   // `false` means another request used this very token a split second earlier.
   const wasStillThere = await identityRepository.deleteRefreshToken(stored.id);
   if (!wasStillThere || stored.expiresAt <= new Date()) {
-    throw new UnauthorizedError(INVALID_REFRESH_TOKEN);
+    throw invalidRefreshToken();
   }
 
   const user = await getUser(stored.userId);
@@ -80,15 +94,30 @@ export async function logout(refreshToken: string | undefined): Promise<void> {
   }
 }
 
+/**
+ * SPEC R141, R38: the hook `authenticate` (identity.hooks.ts) asks Fastify to
+ * check the access token and hands us the attempt; WE decide what a failure
+ * means. Whatever went wrong (no header, bad format, forged or expired
+ * token), the client gets the same 401, and knows it must call /auth/refresh.
+ */
+export async function checkAccessToken(verifyToken: () => Promise<unknown>): Promise<void> {
+  try {
+    await verifyToken();
+  } catch {
+    throw new UnauthorizedError('INVALID_ACCESS_TOKEN', 'Missing, invalid or expired access token');
+  }
+}
+
 /** SPEC R142. The token is valid but the account may not exist any more: then 401. */
 export async function getUser(id: string): Promise<User> {
   const user = await identityRepository.findUserById(id);
-  if (!user) throw new UnauthorizedError('This account no longer exists');
+  if (!user) throw new UnauthorizedError('ACCOUNT_NOT_FOUND', 'This account no longer exists');
   return user;
 }
 
 /** SPEC R143. */
-export async function updateMe(id: string, input: UpdateMeInput): Promise<User> {
+export async function updateMe(id: string, rawBody: unknown): Promise<User> {
+  const input = parseInput(updateMeSchema, rawBody);
   await getUser(id);
   return identityRepository.updateUserName(id, input.name);
 }

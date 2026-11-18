@@ -1,4 +1,5 @@
 import type { Company } from '../../generated/prisma/client.js';
+import { isUniqueViolation } from '../../shared/db/errors.js';
 import { escapeLike } from '../../shared/db/like.js';
 import { prisma } from '../../shared/db/prisma.js';
 import type { CreateCompanyInput, UpdateCompanyInput } from './companies.schemas.js';
@@ -13,6 +14,13 @@ import type { CreateCompanyInput, UpdateCompanyInput } from './companies.schemas
  */
 
 export type { Company };
+
+/**
+ * Returned instead of a company when the database refused the name: the
+ * unique index on (user_id, lower(name)) caught a duplicate that the
+ * service check missed, e.g. two requests at the same instant (SPEC R39).
+ */
+export const DUPLICATE_NAME = 'duplicate-name';
 
 export type CompanyFilters = { city?: string; q?: string };
 
@@ -60,15 +68,31 @@ export function findByName(userId: string, name: string): Promise<Company | null
 }
 
 /** The owner is set here, by the server, never by the client (SPEC R150). */
-export function create(userId: string, data: CreateCompanyInput): Promise<Company> {
-  return prisma.company.create({ data: { ...data, userId } });
+export async function create(
+  userId: string,
+  data: CreateCompanyInput,
+): Promise<Company | typeof DUPLICATE_NAME> {
+  try {
+    return await prisma.company.create({ data: { ...data, userId } });
+  } catch (error) {
+    if (isUniqueViolation(error)) return DUPLICATE_NAME;
+    throw error; // not foreseen: stays a bug, becomes a 500 with no detail (R33)
+  }
 }
 
 // `update` and `remove` work by id only: the service always checks first,
 // with `findById(userId, id)`, that the company belongs to the user.
 
-export function update(id: string, data: UpdateCompanyInput): Promise<Company> {
-  return prisma.company.update({ where: { id }, data });
+export async function update(
+  id: string,
+  data: UpdateCompanyInput,
+): Promise<Company | typeof DUPLICATE_NAME> {
+  try {
+    return await prisma.company.update({ where: { id }, data });
+  } catch (error) {
+    if (isUniqueViolation(error)) return DUPLICATE_NAME;
+    throw error;
+  }
 }
 
 export async function remove(id: string): Promise<void> {

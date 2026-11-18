@@ -59,11 +59,20 @@ function refreshCookieOf(response: { cookies: { name: string; value: string }[] 
   return response.cookies.find((cookie) => cookie.name === 'refresh_token');
 }
 
-function expectUnauthorized(response: { statusCode: number; json: () => unknown }) {
+/** SPEC R30, R31: a 401 in the flat error format, with the expected errCode. */
+function expectUnauthorized(
+  response: { statusCode: number; json: () => unknown },
+  errCode: string,
+) {
   expect(response.statusCode).toBe(401);
-  expect(response.json()).toEqual({
-    error: { code: 'UNAUTHORIZED', message: expect.any(String) },
-  });
+  expect(response.json()).toEqual({ code: 401, message: expect.any(String), errCode });
+}
+
+/** SPEC R30, R32: a 400 VALIDATION_ERROR whose `fields` names `field`. */
+function expectInvalidField(response: { statusCode: number; json: () => any }, field: string) {
+  expect(response.statusCode).toBe(400);
+  expect(response.json()).toMatchObject({ code: 400, errCode: 'VALIDATION_ERROR' });
+  expect(Object.keys(response.json().fields)).toContain(field);
 }
 
 /** Reads the middle part of a JWT (it is only base64url-encoded, not encrypted). */
@@ -95,7 +104,8 @@ describe('POST /auth/register', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    const body = authResponseSchema.parse(response.json());
+    expect(response.json().code).toBe(201); // SPEC R36
+    const body = authResponseSchema.parse(response.json().data);
     expect(body.user).toMatchObject({ email: 'ana@example.com', name: 'Ana' });
     expect(body.accessToken.split('.')).toHaveLength(3); // a JWT: header.payload.signature
     expect(refreshCookieOf(response)?.value).toBeTruthy();
@@ -103,7 +113,7 @@ describe('POST /auth/register', () => {
 
   it('R111 R112: the user has exactly id, email, name and dates; never the password hash', async () => {
     const response = await register({ email: 'a@example.com', password: 'password', name: 'A' });
-    const { user } = response.json();
+    const { user } = response.json().data;
 
     expect(Object.keys(user).sort()).toEqual(USER_FIELDS);
     expect(userResponseSchema.safeParse(user).success).toBe(true);
@@ -127,7 +137,7 @@ describe('POST /auth/register', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.tokenHash).toBe(sha256(token));
     expect(rows[0]!.tokenHash).not.toBe(token);
-    expect(rows[0]!.userId).toBe(response.json().user.id);
+    expect(rows[0]!.userId).toBe(response.json().data.user.id);
     // 32 random bytes = 43 characters in base64url
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
@@ -140,7 +150,10 @@ describe('POST /auth/register', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    expect(response.json().user).toMatchObject({ email: 'ana.martin@example.com', name: 'Ana' });
+    expect(response.json().data.user).toMatchObject({
+      email: 'ana.martin@example.com',
+      name: 'Ana',
+    });
   });
 
   it('R121: the password needs 8 to 128 characters, nothing more', async () => {
@@ -157,9 +170,8 @@ describe('POST /auth/register', () => {
       name: 'D',
     });
 
-    expect(tooShort.statusCode).toBe(400);
-    expect(tooShort.json().error.details[0].path).toBe('password');
-    expect(tooLong.statusCode).toBe(400);
+    expectInvalidField(tooShort, 'password');
+    expectInvalidField(tooLong, 'password');
     expect(shortest.statusCode).toBe(201); // only digits, no capital letter: accepted
     expect(longest.statusCode).toBe(201);
   });
@@ -172,23 +184,39 @@ describe('POST /auth/register', () => {
       [{ ...valid, name: '   ' }, 'name'],
       [{ ...valid, name: 'x'.repeat(101) }, 'name'],
       [{ email: 'a@example.com', name: 'A' }, 'password'],
-      [{ ...valid, role: 'admin' }, ''],
+      [{ ...valid, role: 'admin' }, 'role'],
     ] as const;
 
-    for (const [payload, path] of invalid) {
-      const response = await register(payload);
-      expect(response.statusCode, JSON.stringify(payload)).toBe(400);
-      expect(response.json().error.code).toBe('VALIDATION_ERROR');
-      expect(response.json().error.details.map((d: { path: string }) => d.path)).toContain(path);
+    for (const [payload, field] of invalid) {
+      expectInvalidField(await register(payload), field);
     }
+    expect((await register({ ...valid, role: 'admin' })).json().fields).toEqual({
+      role: 'Unknown field',
+    });
   });
 
-  it('R122: an email already used, even with other capital letters, gets 409', async () => {
+  it('R122: an email already used, even with other capital letters, gets 409 EMAIL_ALREADY_USED', async () => {
     await register({ email: 'ana@example.com', password: 'password', name: 'Ana' });
     const response = await register({ email: 'ANA@example.com', password: 'password', name: 'X' });
 
     expect(response.statusCode).toBe(409);
-    expect(response.json().error.code).toBe('CONFLICT');
+    expect(response.json()).toEqual({
+      code: 409,
+      message: 'An account with this email already exists',
+      errCode: 'EMAIL_ALREADY_USED',
+    });
+  });
+
+  it('R122 R39: simultaneous sign-ups with one email create one account, the others get 409 (never 500)', async () => {
+    const payload = { email: 'race@example.com', password: 'password', name: 'Race' };
+    const responses = await Promise.all(Array.from({ length: 5 }, () => register(payload)));
+    const statuses = responses.map((response) => response.statusCode).sort();
+
+    expect(statuses).toEqual([201, 409, 409, 409, 409]);
+    for (const response of responses.filter((r) => r.statusCode === 409)) {
+      expect(response.json().errCode).toBe('EMAIL_ALREADY_USED');
+    }
+    expect(await prisma.user.count({ where: { email: payload.email } })).toBe(1);
   });
 });
 
@@ -198,7 +226,7 @@ describe('POST /auth/login', () => {
     const response = await login({ email: 'ana@example.com', password: ana.password });
 
     expect(response.statusCode).toBe(200);
-    const body = authResponseSchema.parse(response.json());
+    const body = authResponseSchema.parse(response.json().data);
     expect(body.user.id).toBe(ana.user.id);
     const cookie = refreshCookieOf(response);
     expect(cookie?.value).toBeTruthy();
@@ -218,8 +246,8 @@ describe('POST /auth/login', () => {
     const wrongPassword = await login({ email: 'ana@example.com', password: 'wrong-password' });
     const unknownEmail = await login({ email: 'nobody@example.com', password: 'wrong-password' });
 
-    expectUnauthorized(wrongPassword);
-    expect(wrongPassword.json().error.message).toBe('Invalid email or password');
+    expectUnauthorized(wrongPassword, 'INVALID_CREDENTIALS');
+    expect(wrongPassword.json().message).toBe('Invalid email or password');
     expect(unknownEmail.statusCode).toBe(401);
     expect(unknownEmail.json()).toEqual(wrongPassword.json());
     expect(refreshCookieOf(wrongPassword)).toBeUndefined();
@@ -267,7 +295,7 @@ describe('POST /auth/refresh', () => {
     const response = await withCookie('refresh', ana.refreshToken);
 
     expect(response.statusCode).toBe(200);
-    const body = refreshResponseSchema.parse(response.json());
+    const body = refreshResponseSchema.parse(response.json().data);
     expect(decodeJwtPart(body.accessToken, 1)['sub']).toBe(ana.user.id);
     const newCookie = refreshCookieOf(response);
     expect(newCookie?.value).toBeTruthy();
@@ -281,37 +309,39 @@ describe('POST /auth/refresh', () => {
     const first = await withCookie('refresh', ana.refreshToken);
     const newToken = refreshCookieOf(first)!.value;
 
-    expectUnauthorized(await withCookie('refresh', ana.refreshToken)); // reused: refused
+    expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'INVALID_REFRESH_TOKEN'); // reused
     expect((await withCookie('refresh', newToken)).statusCode).toBe(200);
   });
 
-  it('R132: no cookie, an unknown cookie or an expired one get 401', async () => {
+  it('R132: no cookie, an unknown cookie or an expired one get 401 INVALID_REFRESH_TOKEN', async () => {
     const ana = await registerUser(app);
     await prisma.refreshToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
 
-    expectUnauthorized(await withCookie('refresh'));
-    expectUnauthorized(await withCookie('refresh', 'not-a-real-token'));
-    expectUnauthorized(await withCookie('refresh', ana.refreshToken)); // expired
+    expectUnauthorized(await withCookie('refresh'), 'INVALID_REFRESH_TOKEN');
+    expectUnauthorized(await withCookie('refresh', 'not-a-real-token'), 'INVALID_REFRESH_TOKEN');
+    expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'INVALID_REFRESH_TOKEN'); // expired
   });
 });
 
 describe('POST /auth/logout', () => {
-  it('R133: deletes the session, clears the cookie and answers 204', async () => {
+  it('R133 R29: deletes the session, clears the cookie and answers 200 { code: 200, data: null }', async () => {
     const ana = await registerUser(app);
     const response = await withCookie('logout', ana.refreshToken);
 
-    expect(response.statusCode).toBe(204);
-    expect(response.body).toBe('');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ code: 200, data: null });
     const cleared = refreshCookieOf(response) as { value: string; expires?: Date } | undefined;
     expect(cleared?.value).toBe('');
     expect(cleared?.expires?.getTime()).toBeLessThan(Date.now());
     expect(await prisma.refreshToken.count()).toBe(0);
-    expectUnauthorized(await withCookie('refresh', ana.refreshToken));
+    expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'INVALID_REFRESH_TOKEN');
   });
 
-  it('R133: without a cookie or with an unknown one, still 204', async () => {
-    expect((await withCookie('logout')).statusCode).toBe(204);
-    expect((await withCookie('logout', 'not-a-real-token')).statusCode).toBe(204);
+  it('R133: without a cookie or with an unknown one, the same 200 answer', async () => {
+    for (const response of [await withCookie('logout'), await withCookie('logout', 'unknown')]) {
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ code: 200, data: null });
+    }
   });
 
   it('R134: each login is its own session, logout only closes the session of its cookie', async () => {
@@ -322,7 +352,7 @@ describe('POST /auth/logout', () => {
 
     await withCookie('logout', phoneToken);
 
-    expectUnauthorized(await withCookie('refresh', phoneToken));
+    expectUnauthorized(await withCookie('refresh', phoneToken), 'INVALID_REFRESH_TOKEN');
     expect((await withCookie('refresh', laptop.refreshToken)).statusCode).toBe(200);
   });
 });
@@ -336,16 +366,16 @@ describe('protected routes', () => {
       { method: 'POST', url: '/api/v1/companies', payload: { name: 'Acme' } },
     ] as const;
     for (const route of protectedRoutes) {
-      expectUnauthorized(await app.inject(route));
+      expectUnauthorized(await app.inject(route), 'INVALID_ACCESS_TOKEN');
     }
     expect(await prisma.company.count()).toBe(0); // the POST did nothing
 
     expect((await app.inject({ method: 'GET', url: '/api/v1/health' })).statusCode).toBe(200);
     expect((await login({ email: 'a@example.com', password: 'whatever' })).statusCode).toBe(401);
-    expect((await withCookie('logout')).statusCode).toBe(204);
+    expect((await withCookie('logout')).statusCode).toBe(200);
   });
 
-  it('R141: a missing, malformed, forged or expired token gets 401 UNAUTHORIZED', async () => {
+  it('R141 R38: a missing, malformed, forged or expired token gets 401 INVALID_ACCESS_TOKEN', async () => {
     const ana = await registerUser(app);
     const secret = process.env['JWT_SECRET']!;
     const claims = { sub: ana.user.id, iat: now() };
@@ -364,7 +394,7 @@ describe('protected routes', () => {
     for (const header of badHeaders) {
       const response = await getMe(header);
       expect(response.statusCode, String(header)).toBe(401);
-      expectUnauthorized(response);
+      expectUnauthorized(response, 'INVALID_ACCESS_TOKEN');
     }
 
     // Sanity check: a token forged with the RIGHT secret is accepted, so the
@@ -380,12 +410,20 @@ describe('GET /me and PATCH /me', () => {
     const response = await getMe(ana.authHeader.authorization);
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({
+    expect(response.json().code).toBe(200);
+    expect(response.json().data).toMatchObject({
       id: ana.user.id,
       email: 'ana@example.com',
       name: 'Ana',
     });
-    expect(Object.keys(response.json()).sort()).toEqual(USER_FIELDS);
+    expect(Object.keys(response.json().data).sort()).toEqual(USER_FIELDS);
+  });
+
+  it('R142: a valid token whose account no longer exists gets 401 ACCOUNT_NOT_FOUND', async () => {
+    const ana = await registerUser(app);
+    await prisma.user.delete({ where: { id: ana.user.id } });
+
+    expectUnauthorized(await getMe(ana.authHeader.authorization), 'ACCOUNT_NOT_FOUND');
   });
 
   it('R143: PATCH /me changes the name (trimmed) and returns the updated user', async () => {
@@ -398,8 +436,8 @@ describe('GET /me and PATCH /me', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().name).toBe('Ana Martin');
-    expect((await getMe(ana.authHeader.authorization)).json().name).toBe('Ana Martin');
+    expect(response.json().data.name).toBe('Ana Martin');
+    expect((await getMe(ana.authHeader.authorization)).json().data.name).toBe('Ana Martin');
   });
 
   it('R143: an empty body, email, password or any other field gets 400', async () => {
@@ -419,8 +457,9 @@ describe('GET /me and PATCH /me', () => {
         payload,
       });
       expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(response.json().errCode).toBe('VALIDATION_ERROR');
     }
-    expect((await getMe(ana.authHeader.authorization)).json().email).toBe('ana@example.com');
+    expect((await getMe(ana.authHeader.authorization)).json().data.email).toBe('ana@example.com');
   });
 });
 
@@ -435,7 +474,7 @@ describe('logs', () => {
       url: `${AUTH}/register`,
       payload: { email: 'log@example.com', password, name: 'Log' },
     });
-    const { accessToken } = registered.json();
+    const { accessToken } = registered.json().data;
     const refreshToken = refreshCookieOf(registered)!.value;
     await loggedApp.inject({
       method: 'GET',

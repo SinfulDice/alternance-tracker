@@ -1,11 +1,12 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { companiesRoutes } from './modules/companies/companies.routes.js';
+import { authenticate } from './modules/identity/identity.hooks.js';
 import { authRoutes, meRoutes } from './modules/identity/identity.routes.js';
 import { config } from './shared/config/env.js';
 import { pingDatabase } from './shared/db/health.js';
-import { authenticate, registerAuth } from './shared/http/auth.js';
+import { healthRoutes } from './shared/health/health.routes.js';
+import { registerAuth } from './shared/http/auth.js';
 import { registerErrorHandling } from './shared/http/error-handler.js';
-import { healthRoutes } from './shared/http/health.routes.js';
 
 export type AppOptions = {
   /** Replaces the real database check. Only useful in tests. */

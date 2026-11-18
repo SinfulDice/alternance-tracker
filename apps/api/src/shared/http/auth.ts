@@ -2,7 +2,6 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyJwt from '@fastify/jwt';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { config } from '../config/env.js';
-import { UnauthorizedError } from './errors.js';
 
 /** What an access token contains (SPEC R130): `sub` is the id of the user. */
 export type AccessTokenPayload = { sub: string };
@@ -32,20 +31,8 @@ export function registerAuth(app: FastifyInstance): void {
   });
 }
 
-/**
- * Hook run before every protected route (SPEC R140, R141).
- * `jwtVerify()` reads `Authorization: Bearer <token>`, checks the signature
- * and the expiry date, then fills `request.user`. Whatever goes wrong
- * (no header, bad format, forged or expired token), the client gets the same
- * standard 401, and knows it must call /auth/refresh.
- */
-export async function authenticate(request: FastifyRequest): Promise<void> {
-  try {
-    await request.jwtVerify();
-  } catch {
-    throw new UnauthorizedError('Missing, invalid or expired access token');
-  }
-}
+// The hook that protects routes, `authenticate`, lives in the identity module
+// (identity.hooks.ts): deciding who is logged in is a business rule (SPEC R38).
 
 /** The id of the logged-in user. Only valid on a route protected by `authenticate`. */
 export function currentUserId(request: FastifyRequest): string {

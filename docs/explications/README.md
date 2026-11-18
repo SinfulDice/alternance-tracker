@@ -8,8 +8,8 @@ Ordre de lecture conseillé :
 1. [Vue d'ensemble](01-vue-d-ensemble.md) : les outils, les dossiers, et le trajet complet d'une requête.
 2. [Architecture n-tiers](02-architecture-n-tiers.md) : les couches routes → controller → service → repository, fichier par fichier.
 3. [Base de données](03-base-de-donnees.md) : PostgreSQL, Docker, Prisma, migrations, seed, base de test.
-4. [Validation, erreurs, pagination, configuration](04-validation-et-erreurs.md) : Zod, le format d'erreur unique, `?page=&limit=`.
-5. [Tests et qualité](05-tests-et-qualite.md) : Vitest, `app.inject()`, ESLint qui vérifie l'architecture, Prettier.
+4. [Réponses, erreurs, validation, pagination, configuration](04-validation-et-erreurs.md) : les formats `{ code, data, meta? }` et `{ code, message, fields?, errCode }`, qui lance les erreurs, la validation dans les services, les doublons de la base, `?page=&limit=`.
+5. [Tests et qualité](05-tests-et-qualite.md) : Vitest, `app.inject()`, ESLint qui vérifie l'architecture (et ses tests), Prettier.
 6. [Authentification JWT](06-authentification-jwt.md) : comptes, access et refresh tokens, cookie, argon2, isolation des données entre utilisateurs.
 
 Ces documents expliquent le _comment_ et le _pourquoi_. Les règles exactes (ce que l'API doit faire)
