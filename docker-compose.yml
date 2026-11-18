@@ -1,6 +1,6 @@
 # Local development only: these credentials are not secrets.
 #
-#   docker compose up -d                 -> starts PostgreSQL
+#   docker compose up -d                 -> starts PostgreSQL and Mailpit
 #   docker compose --profile api up -d   -> also runs the API in a container (dev mode)
 
 services:
@@ -21,6 +21,14 @@ services:
       timeout: 3s
       retries: 10
 
+  # Fake mail server (SPEC R178): keeps every mail the API sends, nothing
+  # leaves the machine. Read them on http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - '1025:1025' # SMTP: where the API sends
+      - '8025:8025' # web inbox
+
   # Optional: the API in watch mode inside a container.
   # It reuses the node_modules installed on your machine (run `pnpm install` first).
   api:
@@ -32,6 +40,7 @@ services:
     environment:
       # Inside Docker, the database host is the service name, not localhost.
       DATABASE_URL: postgresql://alternance:alternance@postgres:5432/alternance
+      SMTP_HOST: mailpit
     ports:
       - '3000:3000'
     volumes:

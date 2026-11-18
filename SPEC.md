@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Section 13 (événements et mails) **validée le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -15,7 +15,7 @@ Les points marqués **⚠ CHOIX** sont des décisions que ton brief ne tranchait
 **v1 (cette session)** : fondations du monorepo, socle partagé, module `companies` en CRUD complet,
 dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
-**Étape en cours (2026-11-18)** : authentification JWT et isolation des données par utilisateur (section 11).
+**Étape en cours (2026-11-18)** : bus d'événements et mails envoyés à l'utilisateur (section 13). Faits : authentification JWT et isolation des données (section 11), format des réponses (section 5).
 
 **Plus tard (pas codé maintenant)** : contacts, offres, candidatures + machine à états
 
@@ -35,7 +35,7 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
 ## 3. Architecture
 
-- **R10** `[manuel]` Le code de l'API est rangé par contexte métier dans `src/modules/<module>/` (identity, companies, offers, applications, interviews, reminders, documents, insights), plus `src/shared/` (http, db, events, config, validation, health) et `src/jobs/`. _(validation et health ajoutés le 2026-11-18, R38.)_
+- **R10** `[manuel]` Le code de l'API est rangé par contexte métier dans `src/modules/<module>/` (identity, companies, offers, applications, interviews, reminders, documents, insights), plus `src/shared/` (http, db, events, config, validation, health, mail) et `src/jobs/`. _(validation et health ajoutés le 2026-11-18, R38 ; mail ajouté le 2026-11-18, R177.)_
 - **R11** `[manuel]` Chaque module est découpé en couches : `routes` → `controller` → `service` → `repository`, plus `schemas` et `test`.
 - **R12** `[lint]` Seul un fichier `*.repository.ts` a le droit d'importer le client Prisma. Exceptions : `shared/db/`, `server.ts` (fermeture propre), les tests et le seed.
 - **R13** `[lint]` Un module n'importe jamais le repository d'un autre module (il passe par son service).
@@ -208,3 +208,49 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 - Suppression d'une entreprise liée à des candidatures (voir R76).
 - Auth, plus tard : changer d'email ou de mot de passe, supprimer son compte, limiter les tentatives de connexion (anti force brute), détecter la réutilisation d'un refresh token volé (fermer alors toutes les sessions), CORS avec cookies quand le front appellera l'API.
 - Module `offers` : un CRUD complet existe sur la branche `claude/vigilant-hypatia-g3t4j8` (session cloud du 2026-11-16, jamais validé). Écrit avant l'auth : ses numéros de règles (R110–R129) entrent en collision, les offres n'ont pas de `userId`, sa migration est datée d'avant celle d'`identity`. À porter sur `main` quand le cours arrivera aux offres (règles renumérotées, `userId`, nouveau format R29–R39).
+
+## 13. Événements et mails _(étape du cours, validée le 2026-11-18)_
+
+### Principe
+
+Un module **annonce** ce qui vient de se passer (« un utilisateur s'est inscrit ») sur un **bus
+d'événements** interne, sans savoir qui écoute. Le module `notifications` **écoute** ces annonces et
+envoie les mails. Ainsi `identity` ne sait même pas que les mails existent : ajouter ou retirer un mail
+ne touche pas à son code.
+
+```
+identity.service ──publish('user.registered')──▶ bus (shared/events) ──▶ notifications.service ──▶ shared/mail ──▶ SMTP
+```
+
+### Bus d'événements
+
+- **R170** `[test]` `src/shared/events/` fournit un bus construit sur `EventEmitter` de Node (`node:events`), avec deux fonctions typées : `publish(name, payload)` et `subscribe(name, handler)`. Un nom d'événement inconnu ou un payload de la mauvaise forme ne compile pas.
+- **R171** `[test]` Événements publiés par `identity`, **seulement après une action réussie** :
+
+  | Événement         | Quand                      | Payload                                |
+  | ----------------- | -------------------------- | -------------------------------------- |
+  | `user.registered` | inscription réussie (R120) | `userId`, `email`, `name`              |
+  | `user.logged_in`  | connexion réussie (R123)   | `userId`, `email`, `name`, `at` (date) |
+  | `user.updated`    | `PATCH /me` réussi (R143)  | `userId`, `email`, `name` (le nouveau) |
+
+  Un payload ne contient jamais de mot de passe, d'empreinte ni de jeton. Une action refusée (400, 401, 409) ne publie rien. `POST /auth/refresh` et le logout ne publient rien.
+
+- **R172** `[test]` **⚠ CHOIX** Le bus n'attend pas les écouteurs : la réponse HTTP part sans attendre l'envoi du mail. Si un écouteur échoue (serveur mail éteint…), l'erreur est écrite dans les logs (niveau `error`) et **n'atteint jamais le client** : l'inscription, la connexion ou la modification réussit quand même. Pas de nouvel essai.
+- **R173** `[lint]` Aucun module n'importe le module `notifications` : il est branché une seule fois dans `app.ts`. Un module ne communique avec lui que par les événements.
+
+### Mails (module `notifications`)
+
+- **R174** `[test]` Mails envoyés **en français, en texte brut** (pas de HTML), à l'email de l'utilisateur, depuis `MAIL_FROM` :
+  | Événement         | Sujet                              | Le texte contient                                                                        |
+  | ----------------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
+  | `user.registered` | `Bienvenue sur Alternance Tracker` | le nom de l'utilisateur                                                                  |
+  | `user.logged_in`  | `Nouvelle connexion à ton compte`  | la date et l'heure (heure de Paris), et « si ce n'est pas toi, change ton mot de passe » |
+  | `user.updated`    | `Ton profil a été modifié`         | le nouveau nom                                                                           |
+- **R175** `[test]` **⚠ CHOIX** L'inscription envoie **seulement** le mail de bienvenue, pas celui de connexion (même si elle connecte l'utilisateur, R120). Chaque `PATCH /me` réussi envoie un mail, même si le nom n'a pas changé.
+- **R176** `[manuel]` Le seed ne déclenche aucun mail (il passe par le repository, pas par le service).
+
+### Envoi et configuration
+
+- **R177** `[manuel]` `src/shared/mail/` envoie les mails en SMTP avec **nodemailer**. Variables (R20), toutes avec une valeur par défaut, aucune n'est un secret en développement : `SMTP_HOST` (`localhost`), `SMTP_PORT` (`1025`), `MAIL_FROM` (`Alternance Tracker <no-reply@alternance.local>`).
+- **R178** `[manuel]` En développement, `docker compose up -d` démarre aussi **Mailpit** : un faux serveur mail qui garde tous les mails (SMTP sur le port 1025, boîte de réception lisible sur http://localhost:8025). Aucun mail ne part sur Internet.
+- **R179** `[test]` Les tests n'utilisent pas de vrai serveur SMTP : `buildApp` reçoit un faux expéditeur qui garde les mails en mémoire (comme `pingDatabase` pour R51).

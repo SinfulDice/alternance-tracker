@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '../src/shared/db/prisma.js';
+import type { Mail, Mailer } from '../src/shared/mail/mailer.js';
 
 /** A well-formed id that matches no row. */
 export const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
@@ -56,6 +57,27 @@ export async function registerUser(
     refreshToken: cookie.value,
     authHeader: { authorization: `Bearer ${accessToken}` },
   };
+}
+
+/**
+ * A fake mailer for tests (SPEC R179): nothing leaves the machine, every mail
+ * is kept in `sent` so a test can check who received what.
+ */
+export function recordingMailer(): { mailer: Mailer; sent: Mail[] } {
+  const sent: Mail[] = [];
+  return {
+    sent,
+    mailer: {
+      send: async (mail) => {
+        sent.push(mail);
+      },
+    },
+  };
+}
+
+/** Lets the pending background work (event handlers) run before checking that nothing happened. */
+export function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 export async function closeDatabase(): Promise<void> {

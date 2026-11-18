@@ -11,6 +11,8 @@ const ERRORS_MESSAGE =
   'Only *.service.ts files throw API errors (SPEC R38). Let the service decide and throw.';
 const RESPONSES_MESSAGE =
   'Only *.controller.ts files send success responses (SPEC R37). Return plain data instead.';
+const NOTIFICATIONS_MESSAGE =
+  'Only app.ts imports the notifications module (SPEC R173). Publish an event instead.';
 
 // R12: the `prisma` client object must not be imported...
 const noPrismaClient = {
@@ -36,6 +38,14 @@ const noResponses = {
   message: RESPONSES_MESSAGE,
 };
 
+// R173: the notifications module is plugged in once, in app.ts. The others
+// talk to it only through events. (Its own files import './notifications.x.js',
+// with no "/" before "notifications", so they are not caught.)
+const noNotifications = {
+  regex: '(^|/)notifications/',
+  message: NOTIFICATIONS_MESSAGE,
+};
+
 /** Builds the rule: forbids the given import patterns. */
 const forbid = (...patterns) => ({ 'no-restricted-imports': ['error', { patterns }] });
 
@@ -59,12 +69,17 @@ export default tseslint.config(
   {
     files: ['apps/api/**/*.ts'],
     languageOptions: { globals: globals.node },
+    rules: forbid(noPrismaClient, noForeignRepository, noErrors, noResponses, noNotifications),
+  },
+  {
+    // app.ts plugs the notifications module in (SPEC R173): the one file allowed to.
+    files: ['apps/api/src/app.ts'],
     rules: forbid(noPrismaClient, noForeignRepository, noErrors, noResponses),
   },
   {
     // Repositories are the one place allowed to use the Prisma client.
     files: ['apps/api/src/**/*.repository.ts'],
-    rules: forbid(noForeignRepository, noErrors, noResponses),
+    rules: forbid(noForeignRepository, noErrors, noResponses, noNotifications),
   },
   {
     // Services, and the two places that build errors for them, throw the errors (SPEC R38):
@@ -75,12 +90,12 @@ export default tseslint.config(
       'apps/api/src/shared/validation/parse-input.ts',
       'apps/api/src/shared/http/error-handler.ts',
     ],
-    rules: forbid(noPrismaClient, noForeignRepository, noResponses),
+    rules: forbid(noPrismaClient, noForeignRepository, noResponses, noNotifications),
   },
   {
     // Controllers send the successes (SPEC R37).
     files: ['apps/api/src/**/*.controller.ts', 'apps/api/src/shared/http/responses.ts'],
-    rules: forbid(noPrismaClient, noForeignRepository, noErrors),
+    rules: forbid(noPrismaClient, noForeignRepository, noErrors, noNotifications),
   },
   {
     // Infrastructure and tooling: database setup, server shutdown, tests, seed.

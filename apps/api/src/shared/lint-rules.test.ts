@@ -3,7 +3,7 @@ import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The architecture rules marked [lint] in the SPEC (R12, R13, R37, R38) are
+ * The architecture rules marked [lint] in the SPEC (R12, R13, R37, R38, R173) are
  * enforced by ESLint (eslint.config.mjs). These tests make sure the config
  * really refuses what it should: they lint small pieces of code AS IF they
  * were in a given file, without writing anything to disk.
@@ -84,5 +84,33 @@ describe('architecture rules checked by ESLint', () => {
       "import * as repo from '../identity/identity.repository.js';\nexport const x = repo;\n";
     const messages = await restrictedImports('modules/companies/companies.service.ts', code);
     expect(messages.join()).toMatch(/SPEC R13/);
+  });
+
+  it('R173: only app.ts imports the notifications module', async () => {
+    const fromModule =
+      "import * as notifications from '../notifications/notifications.service.js';\nexport const x = notifications;\n";
+    for (const file of [
+      'modules/identity/identity.service.ts',
+      'modules/identity/identity.routes.ts',
+      'modules/companies/companies.controller.ts',
+      'modules/companies/companies.repository.ts',
+    ]) {
+      const messages = await restrictedImports(file, fromModule);
+      expect(messages.join(), file).toMatch(/SPEC R173/);
+    }
+    const fromShared =
+      "import * as n from '../../modules/notifications/notifications.listeners.js';\nexport const x = n;\n";
+    expect((await restrictedImports('shared/events/bus.ts', fromShared)).join()).toMatch(
+      /SPEC R173/,
+    );
+
+    const fromApp =
+      "import { registerNotifications } from './modules/notifications/notifications.listeners.js';\nexport const x = registerNotifications;\n";
+    expect(await restrictedImports('app.ts', fromApp)).toEqual([]);
+    const inside =
+      "import * as service from './notifications.service.js';\nexport const x = service;\n";
+    expect(
+      await restrictedImports('modules/notifications/notifications.listeners.ts', inside),
+    ).toEqual([]);
   });
 });

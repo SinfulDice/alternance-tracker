@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import { config } from '../../shared/config/env.js';
+import { publish } from '../../shared/events/bus.js';
 import { ConflictError, UnauthorizedError } from '../../shared/http/errors.js';
 import { parseInput } from '../../shared/validation/parse-input.js';
 import * as identityRepository from './identity.repository.js';
@@ -16,6 +17,9 @@ import { loginSchema, registerSchema, updateMeSchema } from './identity.schemas.
  *
  * SPEC R38: every error comes from here, validation included: the public
  * functions receive the raw body (`unknown`) and check it with Zod first.
+ *
+ * SPEC R171: once an action has fully succeeded, it is announced on the event
+ * bus (`publish`). This service does not know who listens (mails, today).
  */
 
 /** A user who just proved their identity, and the refresh token of their new session. */
@@ -47,7 +51,9 @@ export async function register(rawBody: unknown): Promise<Session> {
   // The check above passed, but another sign-up with the same email may have
   // been saved in the meantime: the database index caught it (SPEC R39).
   if (user === DUPLICATE_EMAIL) throw emailAlreadyUsed();
-  return { user, refreshToken: await openSession(user.id) }; // SPEC R120: logged in at once
+  const refreshToken = await openSession(user.id); // SPEC R120: logged in at once
+  publish('user.registered', { userId: user.id, email: user.email, name: user.name });
+  return { user, refreshToken };
 }
 
 export async function login(rawBody: unknown): Promise<Session> {
@@ -63,7 +69,14 @@ export async function login(rawBody: unknown): Promise<Session> {
   if (!user || !passwordIsRight) {
     throw invalidCredentials();
   }
-  return { user, refreshToken: await openSession(user.id) };
+  const refreshToken = await openSession(user.id);
+  publish('user.logged_in', {
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    at: new Date(),
+  });
+  return { user, refreshToken };
 }
 
 /**
@@ -119,7 +132,9 @@ export async function getUser(id: string): Promise<User> {
 export async function updateMe(id: string, rawBody: unknown): Promise<User> {
   const input = parseInput(updateMeSchema, rawBody);
   await getUser(id);
-  return identityRepository.updateUserName(id, input.name);
+  const user = await identityRepository.updateUserName(id, input.name);
+  publish('user.updated', { userId: user.id, email: user.email, name: user.name });
+  return user;
 }
 
 // --- helpers ---

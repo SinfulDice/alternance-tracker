@@ -71,13 +71,14 @@ Tout se lance depuis la racine.
 # Première installation
 pnpm install                              # installe tout et génère le client Prisma
 cp apps/api/.env.example apps/api/.env    # variables d'environnement
-docker compose up -d                      # PostgreSQL (crée aussi la base de test)
+docker compose up -d                      # PostgreSQL (crée aussi la base de test) + Mailpit
 pnpm db:migrate                           # applique les migrations
 pnpm db:seed                              # compte demo@example.com / demo-password + 8 entreprises fictives
 
 # Au quotidien
 pnpm dev            # API sur http://localhost:3000 (redémarre à chaque sauvegarde)
 pnpm dev:web        # front sur http://localhost:5173
+                    # mails envoyés par l'API (Mailpit) : http://localhost:8025
 pnpm test           # tous les tests
 pnpm lint           # ESLint + vérification du format Prettier
 pnpm format         # reformate tout avec Prettier
@@ -154,6 +155,7 @@ apps/api/
     ├── modules/
     │   ├── companies/         # ✅ CRUD complet : le module de référence
     │   ├── identity/          # ✅ comptes, JWT (access + refresh), /me
+    │   ├── notifications/     # ✅ mails envoyés en réaction aux événements (pas de route)
     │   ├── offers/            # README seulement
     │   ├── applications/      # README seulement
     │   ├── interviews/        # README seulement
@@ -166,7 +168,8 @@ apps/api/
     │   ├── http/              # erreurs, handler central, réponses de succès, pagination, auth.ts (JWT)
     │   ├── validation/        # parseInput() : la validation Zod appelée par les services
     │   ├── health/            # GET /health (routes, controller, service)
-    │   └── events/            # bus d'événements (vide)
+    │   ├── mail/              # Mailer : envoi SMTP (nodemailer), faux mailer des tests
+    │   └── events/            # bus d'événements (publish / subscribe, catalogue typé)
     ├── jobs/                  # tâches planifiées (vide)
     ├── generated/             # client Prisma généré (pas dans git)
     ├── app.ts                 # construit l'app et enregistre les modules
@@ -202,6 +205,10 @@ apps/api/
 - **Authentification** (R140) : dans `app.ts`, toute route enregistrée dans le bloc `protectedApi` exige un
   access token (hook `authenticate` de `modules/identity/identity.hooks.ts`, qui fait décider
   `identityService.checkAccessToken`). Seuls `/health` et `/auth/*` sont publics.
+- **Événements** (R170-R173) : un service publie un événement du catalogue `shared/events/events.ts`
+  (`publish('user.registered', …)`) **après** une action réussie, sans secret dans le payload. Un autre
+  module réagit avec `subscribe`, en arrière-plan : la réponse n'attend pas, une erreur va dans les logs.
+  **Aucun module n'importe `notifications`** (vérifié par ESLint) : seul `app.ts` le branche.
 - **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentUserId(request)`,
   le passe au service, et **chaque requête du repository filtre sur `userId`**. La donnée d'un autre
   utilisateur donne 404, jamais 403.
@@ -248,6 +255,10 @@ apps/api/
 - **`JWT_SECRET`** est obligatoire (32 caractères min.) : sans lui, l'API, le seed et `prisma` refusent de
   démarrer. Les tests ont leur propre secret dans `vitest.config.ts`. Après un logout, l'access token reste
   valable jusqu'à son expiration (15 min) : c'est voulu (voir `docs/explications/06-authentification-jwt.md`).
+- **Mails** : en test, `buildApp()` sans option `mailer` n'envoie rien (`silentMailer`). Pour vérifier un
+  mail, passer `recordingMailer()` (`test/helpers.ts`) et attendre avec `vi.waitFor` : le mail part
+  **après** la réponse. Chaque `buildApp` s'abonne au bus (global au processus) : fermer l'app
+  (`app.close()`) la désabonne.
 - **Les routes protégées refusent avant de lire le corps** (hook `onRequest`) : un test de JSON mal formé
   ou de validation doit envoyer un jeton, ou viser une route publique.
 - **Prisma 7** : ne lit plus `.env` tout seul (voir `prisma.config.ts`), ne régénère plus le client après
@@ -274,7 +285,11 @@ apps/api/
   erreurs `{ code, message, fields?, errCode }` avec des `errCode` précis, validation dans les services,
   doublons simultanés traduits en 409 (R39), règles R37/R38 vérifiées par ESLint. Branche
   `feat/response-format`.
-- 104 tests, tous verts. `pnpm lint` propre. Testé pour de vrai avec `curl`.
+- Événements et mails (2026-11-18, consigne du cours, SPEC section 13) : bus `shared/events/` sur
+  `EventEmitter`, module `notifications` (bienvenue, nouvelle connexion, profil modifié), nodemailer +
+  Mailpit en dev. La réponse n'attend pas le mail ; un échec est seulement loggé. Branche
+  `feat/events-mail`.
+- 119 tests, tous verts. `pnpm lint` propre. Testé pour de vrai avec `curl` et Mailpit.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module, et `docs/explications/`
