@@ -79,18 +79,19 @@ la même base : si deux fichiers tournaient en même temps, l'un viderait les ta
 
 ## Les autres fichiers de test
 
-| Fichier                                         | Ce qu'il vérifie                                                            |
-| ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `shared/config/env.test.ts`                     | R20 : une variable manquante ou fausse empêche le démarrage                 |
-| `shared/http/http.test.ts`                      | format d'erreur, 404 sur une route inconnue, JSON mal formé, `/health`, R31 |
-| `shared/validation/parse-input.test.ts`         | R32 : la forme de `fields` (champ imbriqué, champ inconnu, sans champ)      |
-| `shared/lint-rules.test.ts`                     | R12, R13, R37, R38, R173 : ESLint refuse bien les imports interdits         |
-| `shared/events/bus.test.ts`                     | R170, R172 : le bus d'événements seul (document 7)                          |
-| `modules/notifications/notifications.test.ts`   | R171 à R179 : quels mails partent, et quand l'envoi échoue (document 7)     |
-| `shared/config/env.test.ts` (suite)             | R110 : `JWT_SECRET` obligatoire et assez long, durées des jetons            |
-| `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82) et l'isolation (R150 à R153)        |
-| `modules/identity/identity.test.ts`             | comptes, connexion, jetons, cookie, routes protégées, logs (R111-R144)      |
-| `modules/companies/companies.presenter.test.ts` | R82 : le presenter ne laisse sortir aucun champ en trop                     |
+| Fichier                                         | Ce qu'il vérifie                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| `shared/config/env.test.ts`                     | R20 : une variable manquante ou fausse empêche le démarrage                  |
+| `shared/http/http.test.ts`                      | format d'erreur, 404 sur une route inconnue, JSON mal formé, `/health`, R31  |
+| `shared/validation/parse-input.test.ts`         | R32 : la forme de `fields` (champ imbriqué, champ inconnu, sans champ)       |
+| `shared/lint-rules.test.ts`                     | R12, R13, R37, R38, R173 : ESLint refuse bien les imports interdits          |
+| `shared/events/bus.test.ts`                     | R170, R172 : le bus d'événements seul (document 7)                           |
+| `modules/notifications/notifications.test.ts`   | R171 à R179 : quels mails partent, et quand l'envoi échoue (document 7)      |
+| `apps/web/src/api/client.test.ts`               | R102 à R104 : le client de la console web, avec un faux `fetch` (document 8) |
+| `shared/config/env.test.ts` (suite)             | R110 : `JWT_SECRET` obligatoire et assez long, durées des jetons             |
+| `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82) et l'isolation (R150 à R153)         |
+| `modules/identity/identity.test.ts`             | comptes, connexion, jetons, cookie, routes protégées, logs (R111-R144)       |
+| `modules/companies/companies.presenter.test.ts` | R82 : le presenter ne laisse sortir aucun champ en trop                      |
 
 ## ESLint : il vérifie aussi l'architecture
 
