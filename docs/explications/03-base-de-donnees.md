@@ -151,7 +151,7 @@ Les tests ne touchent **jamais** ta base de développement (R7). Ils utilisent `
   des tests ;
 - `test/global-setup.ts:9` applique les migrations sur la base de test avant de commencer
   (`migrate deploy` : applique ce qui manque, sans poser de question) ;
-- `test/helpers.ts:12-22` vide les tables avant chaque test. Par sécurité, il **refuse** de tourner si le
+- `test/helpers.ts:13-23` vide les tables avant chaque test. Par sécurité, il **refuse** de tourner si le
   nom de la base ne finit pas par `_test` : une erreur de configuration ne peut pas effacer tes données.
 
 ## Voir la base

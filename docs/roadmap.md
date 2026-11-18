@@ -27,7 +27,9 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 
 ## À venir : l'automatisation
 
-6. **Bus d'événements interne** (`shared/events`) : les modules annoncent ce qui se passe.
+6. ~~**Bus d'événements interne** (`shared/events`)~~ : fait le 2026-11-18, avec les premiers mails
+   (module `notifications` : bienvenue, nouvelle connexion, profil modifié). Reste à publier
+   `application.status_changed` quand le module `applications` existera.
 7. **Relances automatiques** par tâches planifiées (`src/jobs`).
 8. **Récap quotidien** par Discord ou email.
 9. **Export calendrier** `.ics` des entretiens et relances.

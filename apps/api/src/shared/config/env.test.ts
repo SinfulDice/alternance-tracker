@@ -13,6 +13,14 @@ describe('config', () => {
     expect(config.NODE_ENV).toBe('development');
   });
 
+  it('R177: mail settings have development defaults, and SMTP_PORT must be a port', () => {
+    const config = loadConfig(validEnv);
+    expect(config.SMTP_HOST).toBe('localhost');
+    expect(config.SMTP_PORT).toBe(1025);
+    expect(config.MAIL_FROM).toBe('Alternance Tracker <no-reply@alternance.local>');
+    expect(() => loadConfig({ ...validEnv, SMTP_PORT: 'abc' })).toThrowError(/SMTP_PORT/);
+  });
+
   it('R20: converts PORT to a number', () => {
     expect(loadConfig({ ...validEnv, PORT: '4000' }).PORT).toBe(4000);
   });

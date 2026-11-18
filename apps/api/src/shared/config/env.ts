@@ -22,6 +22,11 @@ const envSchema = z.object({
     .regex(/^\d+[smhd]$/, 'must look like 15m, 1h or 30s')
     .default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+  // Mails (SPEC R177). The defaults point to Mailpit, the fake mail server of
+  // docker-compose (R178): nothing is a secret while developing.
+  SMTP_HOST: z.string().min(1).default('localhost'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  MAIL_FROM: z.string().min(1).default('Alternance Tracker <no-reply@alternance.local>'),
 });
 
 export type Config = z.infer<typeof envSchema>;

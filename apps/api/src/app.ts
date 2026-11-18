@@ -4,15 +4,19 @@ import { authenticate } from './modules/identity/identity.hooks.js';
 import { authRoutes, meRoutes } from './modules/identity/identity.routes.js';
 import { config } from './shared/config/env.js';
 import { pingDatabase } from './shared/db/health.js';
+import { registerNotifications } from './modules/notifications/notifications.listeners.js';
 import { healthRoutes } from './shared/health/health.routes.js';
 import { registerAuth } from './shared/http/auth.js';
 import { registerErrorHandling } from './shared/http/error-handler.js';
+import { createSmtpMailer, type Mailer, silentMailer } from './shared/mail/mailer.js';
 
 export type AppOptions = {
   /** Replaces the real database check. Only useful in tests. */
   pingDatabase?: () => Promise<void>;
   /** Sends the logs to this stream. Only useful in tests, to read what gets logged (SPEC R144). */
   logStream?: { write: (line: string) => void };
+  /** Replaces the real mailer. Tests give a fake one that keeps the mails (SPEC R179). */
+  mailer?: Mailer;
 };
 
 /**
@@ -25,6 +29,9 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   registerErrorHandling(app);
   registerAuth(app);
+  // Mails react to events (SPEC section 13). No route: the only link to the
+  // other modules is the event bus. While testing, nothing is sent by default.
+  registerNotifications(app, options.mailer ?? defaultMailer());
 
   // Everything is served under /api/v1 (SPEC R15).
   // To add a module: one `register(...)` line here, in the right block.
@@ -47,6 +54,10 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   );
 
   return app;
+}
+
+function defaultMailer(): Mailer {
+  return config.NODE_ENV === 'test' ? silentMailer : createSmtpMailer();
 }
 
 /**

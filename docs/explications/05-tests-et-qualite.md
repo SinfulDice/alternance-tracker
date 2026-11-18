@@ -71,7 +71,7 @@ Les routes des entreprises sont protégées : chaque requête doit envoyer un je
 l'en-tête `Authorization` de `me`. Pour agir **comme un autre utilisateur** (tests d'isolation R150 à R153),
 on lui passe d'autres en-têtes.
 
-`registerUser(app)` (`test/helpers.ts:35-59`) crée un compte **par la vraie API** (`POST /auth/register`),
+`registerUser(app)` (`test/helpers.ts:36-60`) crée un compte **par la vraie API** (`POST /auth/register`),
 avec un email unique à chaque appel, et renvoie le jeton, le cookie et l'en-tête prêt à l'emploi.
 
 `vitest.config.ts:28` : `fileParallelism: false` lance les fichiers **l'un après l'autre**. Tous partagent
@@ -84,7 +84,9 @@ la même base : si deux fichiers tournaient en même temps, l'un viderait les ta
 | `shared/config/env.test.ts`                     | R20 : une variable manquante ou fausse empêche le démarrage                 |
 | `shared/http/http.test.ts`                      | format d'erreur, 404 sur une route inconnue, JSON mal formé, `/health`, R31 |
 | `shared/validation/parse-input.test.ts`         | R32 : la forme de `fields` (champ imbriqué, champ inconnu, sans champ)      |
-| `shared/lint-rules.test.ts`                     | R12, R13, R37, R38 : ESLint refuse bien les imports interdits               |
+| `shared/lint-rules.test.ts`                     | R12, R13, R37, R38, R173 : ESLint refuse bien les imports interdits         |
+| `shared/events/bus.test.ts`                     | R170, R172 : le bus d'événements seul (document 7)                          |
+| `modules/notifications/notifications.test.ts`   | R171 à R179 : quels mails partent, et quand l'envoi échoue (document 7)     |
 | `shared/config/env.test.ts` (suite)             | R110 : `JWT_SECRET` obligatoire et assez long, durées des jetons            |
 | `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82) et l'isolation (R150 à R153)        |
 | `modules/identity/identity.test.ts`             | comptes, connexion, jetons, cookie, routes protégées, logs (R111-R144)      |
@@ -95,26 +97,28 @@ la même base : si deux fichiers tournaient en même temps, l'un viderait les ta
 ESLint lit le code sans l'exécuter et signale les problèmes. La config est à la racine,
 `eslint.config.mjs`.
 
-En plus des règles classiques (`:53-54`), elle **fait respecter l'architecture** avec
-`no-restricted-imports`. Chaque type d'import interdit est décrit une fois (`:16-37`) :
+En plus des règles classiques (`:63-64`), elle **fait respecter l'architecture** avec
+`no-restricted-imports`. Chaque type d'import interdit est décrit une fois (`:17-48`) :
 
 - `noPrismaClient` : le client Prisma (R12) ;
 - `noForeignRepository` : le repository d'un **autre** module (R13) ;
 - `noErrors` : les classes d'erreur de `shared/http/errors.ts` (R38). `allowTypeImports: true` laisse
   passer `import type`, car un type ne peut rien lancer ;
-- `noResponses` : les fonctions de succès de `shared/http/responses.ts` (R37).
+- `noResponses` : les fonctions de succès de `shared/http/responses.ts` (R37) ;
+- `noNotifications` : le module `notifications`, que seul `app.ts` branche (R173, document 7).
 
-`forbid(...)` (`:40`) fabrique la règle à partir d'une liste. Puis chaque **couche** reçoit la liste de ce
+`forbid(...)` (`:50`) fabrique la règle à partir d'une liste. Puis chaque **couche** reçoit la liste de ce
 qu'elle n'a **pas** le droit d'importer. ESLint applique tous les blocs dont les `files` correspondent, et le
 dernier gagne :
 
-| Bloc  | Fichiers                                               | Interdit                                     |
-| ----- | ------------------------------------------------------ | -------------------------------------------- |
-| `:59` | tout le code de l'API                                  | Prisma, repository étranger, erreurs, succès |
-| `:64` | `*.repository.ts`                                      | repository étranger, erreurs, succès         |
-| `:69` | `*.service.ts`, `parse-input.ts`, `error-handler.ts`   | Prisma, repository étranger, succès          |
-| `:80` | `*.controller.ts`, `responses.ts`                      | Prisma, repository étranger, erreurs         |
-| `:85` | infrastructure (`shared/db`, `server.ts`, tests, seed) | rien                                         |
+| Bloc   | Fichiers                                               | Interdit                                                    |
+| ------ | ------------------------------------------------------ | ----------------------------------------------------------- |
+| `:69`  | tout le code de l'API                                  | Prisma, repository étranger, erreurs, succès, notifications |
+| `:74`  | `app.ts`                                               | Prisma, repository étranger, erreurs, succès                |
+| `:79`  | `*.repository.ts`                                      | repository étranger, erreurs, succès, notifications         |
+| `:84`  | `*.service.ts`, `parse-input.ts`, `error-handler.ts`   | Prisma, repository étranger, succès, notifications          |
+| `:95`  | `*.controller.ts`, `responses.ts`                      | Prisma, repository étranger, erreurs, notifications         |
+| `:100` | infrastructure (`shared/db`, `server.ts`, tests, seed) | rien                                                        |
 
 Les tests ont le droit d'interroger la base directement, pour vérifier ce qui a **vraiment** été
 enregistré (par exemple que le mot de passe est bien haché, R113).
@@ -132,7 +136,7 @@ pas qu'une bonne intention : elle est **vérifiée par une machine**.
 Prettier réécrit le code dans un style unique (guillemets, indentation, longueur des lignes). Fini les
 discussions de style : `pnpm format` reformate tout, `pnpm lint` vérifie que c'est fait.
 
-`eslint-config-prettier` (`eslint.config.mjs:110`) désactive les règles ESLint qui contrediraient
+`eslint-config-prettier` (`eslint.config.mjs:125`) désactive les règles ESLint qui contrediraient
 Prettier.
 
 ## TypeScript strict

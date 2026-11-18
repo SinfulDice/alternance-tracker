@@ -132,7 +132,7 @@ export async function authenticate(request: FastifyRequest): Promise<void> {
 le service l'appellera lui-même. `jwtVerify()` lit l'en-tête `Authorization: Bearer …`, vérifie la
 signature et l'expiration, puis remplit `request.user`.
 
-`checkAccessToken` (`identity.service.ts:103-109`) appelle cette vérification dans un `try`. Quelle que
+`checkAccessToken` (`identity.service.ts:116-122`) appelle cette vérification dans un `try`. Quelle que
 soit l'erreur, **le service** lance `UnauthorizedError('INVALID_ACCESS_TOKEN', …)` → 401 au format standard
 (R141). Le service reste sans `request` ni `reply` : il reçoit juste « une vérification à faire ».
 
@@ -151,7 +151,7 @@ api.register(async (protectedApi) => {
 });
 ```
 
-(`app.ts:34-44`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
+(`app.ts:41-51`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
 ajouté dans un contexte ne s'applique **qu'aux routes de ce contexte**. Tout ce qui est enregistré dans
 `protectedApi` exige un jeton (R140). Un futur module `offers` y sera ajouté avec une ligne, et il sera
 protégé automatiquement : impossible d'oublier.
@@ -188,7 +188,7 @@ service ne connaît donc toujours ni `request` ni `reply` (R14).
 `INVALID_ACCESS_TOKEN`, `INVALID_REFRESH_TOKEN`, `ACCOUNT_NOT_FOUND` (jeton valide mais compte supprimé),
 toutes en 401, et `EMAIL_ALREADY_USED` en 409. Comme pour `companies`, deux inscriptions simultanées avec le
 même email ne donnent jamais de 500 : l'index unique de la base refuse la deuxième, le repository répond
-`DUPLICATE_EMAIL` (`identity.repository.ts:27-40`) et le service lance le 409 (`identity.service.ts:49`,
+`DUPLICATE_EMAIL` (`identity.repository.ts:27-40`) et le service lance le 409 (`identity.service.ts:53`,
 R39).
 
 ### Le mot de passe : argon2
@@ -200,17 +200,17 @@ await argon2.verify(hash, 'mon-mot-de-passe'); // true
 await argon2.verify(hash, 'autre'); // false
 ```
 
-(`identity.service.ts:33-35`). À retenir :
+(`identity.service.ts:37-39`). À retenir :
 
 - Un hash est **à sens unique** : on ne peut pas retrouver le mot de passe à partir de lui. À la
-  connexion, on hache ce qui est tapé et on compare (`argon2.verify`, `:61`).
+  connexion, on hache ce qui est tapé et on compare (`argon2.verify`, `:67`).
 - argon2 est **lent exprès** (et gourmand en mémoire : `m=65536` = 64 Mo). Quelqu'un qui volerait la base
   ne pourrait tester que peu de mots de passe par seconde. Les hachages rapides (MD5, SHA-256) sont donc
   interdits pour les mots de passe.
 - Chaque hash contient un **sel** aléatoire : deux personnes avec le même mot de passe ont des hash
   différents.
 
-### Le login ne doit rien révéler : `identity.service.ts:53-67`
+### Le login ne doit rien révéler : `identity.service.ts:59-80`
 
 - Email inconnu **ou** mauvais mot de passe → la **même** réponse, `401 INVALID_CREDENTIALS`, message
   `Invalid email or password` (R124).
@@ -218,25 +218,25 @@ await argon2.verify(hash, 'autre'); // false
 - Plus subtil, le **temps de réponse** : vérifier un mot de passe avec argon2 prend environ 50 ms. Si l'API
   répondait tout de suite pour un email inconnu, il suffirait de chronométrer pour savoir si un compte
   existe. Donc, même quand l'email est inconnu, on vérifie le mot de passe contre un faux hash
-  (`dummyHash`, `:60` et `:152-156`) : la réponse prend le même temps.
+  (`dummyHash`, `:66` et `:167-171`) : la réponse prend le même temps.
 
 ### Les sessions (refresh tokens)
 
-- `openSession` (`identity.service.ts:132-141`) : `randomBytes(32)` tire 32 octets **vraiment** aléatoires
+- `openSession` (`identity.service.ts:147-156`) : `randomBytes(32)` tire 32 octets **vraiment** aléatoires
   (générateur cryptographique), encodés en `base64url` (des caractères qu'on peut mettre dans un cookie).
-  En base, on n'enregistre que l'**empreinte** SHA-256 (`fingerprint`, `:147-149`).
+  En base, on n'enregistre que l'**empreinte** SHA-256 (`fingerprint`, `:162-164`).
 - Pourquoi SHA-256 est correct ici, alors qu'il est interdit pour les mots de passe ? Un mot de passe
   humain se devine (dictionnaire), donc il faut un hachage lent. 32 octets aléatoires, c'est 2²⁵⁶
   possibilités : impossible à deviner, même vite. L'empreinte protège seulement en cas de fuite de la base.
 - Chaque connexion crée **sa propre ligne** : se connecter sur le téléphone ne déconnecte pas
   l'ordinateur (R134).
 
-### La rotation : `identity.service.ts:73-88`
+### La rotation : `identity.service.ts:86-101`
 
 À chaque `/auth/refresh`, l'ancien refresh token est **supprimé** et un nouveau est donné (R131). Un refresh
 token volé ne sert donc qu'**une seule fois**.
 
-Détail important, `:81-82` : on supprime avec `deleteRefreshToken`, qui renvoie `true` seulement si la ligne
+Détail important, `:94-95` : on supprime avec `deleteRefreshToken`, qui renvoie `true` seulement si la ligne
 était encore là (`identity.repository.ts:66-69`, avec `deleteMany` qui renvoie le nombre de lignes
 supprimées). Si deux requêtes utilisent le même jeton **au même instant**, une seule obtient `true` : l'autre
 reçoit un 401 `INVALID_REFRESH_TOKEN`. Sans ça, les deux pourraient passer la vérification avant que l'une supprime la ligne, et un
@@ -285,7 +285,7 @@ repository), et testé.
 
 ### Les logs ne doivent contenir aucun secret (R144)
 
-Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:58` ajoute
+Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:69` ajoute
 quand même un `redact` : si un jour l'en-tête `authorization` ou un cookie se retrouvait dans un log, pino
 le remplacerait par `[Redacted]`. Le test R144 lance l'app avec un vrai logger et vérifie qu'on n'y trouve
 ni le mot de passe, ni l'access token, ni le refresh token.

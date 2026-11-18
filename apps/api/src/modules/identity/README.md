@@ -38,6 +38,10 @@ vérifier le jeton par `identityService.checkAccessToken`, qui décide du 401 (S
 | `GET`   | `/me`            | protégé | 200 l'utilisateur, ou 401                                 |
 | `PATCH` | `/me`            | protégé | 200 l'utilisateur à jour (seulement `name`), ou 400 / 401 |
 
+**Événements** (SPEC R171) : après une action réussie, le service publie `user.registered`,
+`user.logged_in` ou `user.updated` sur le bus (`src/shared/events/`). Il ne sait pas qui écoute (les mails
+du module `notifications`, aujourd'hui).
+
 **Pour les autres modules** : un module qui a besoin de l'utilisateur connecté appelle
 `currentUserId(request)` dans son controller, et le passe à son service. Toute route enregistrée dans le
 bloc protégé de `app.ts` exige un jeton.

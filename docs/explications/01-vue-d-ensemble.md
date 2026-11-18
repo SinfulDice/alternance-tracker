@@ -24,6 +24,7 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 | **Docker**           | Lance PostgreSQL dans un « conteneur », sans l'installer sur ta machine.                              |
 | **Prisma**           | L'ORM : il permet d'écrire `prisma.company.findMany()` au lieu de SQL à la main.                      |
 | **Zod**              | Vérifie que les données reçues ont la bonne forme (nom présent, URL valide…).                         |
+| **nodemailer**       | Envoie les mails (protocole SMTP). En développement, ils arrivent dans Mailpit (document 7).          |
 | **Vitest**           | Lance les tests automatiques.                                                                         |
 | **ESLint, Prettier** | ESLint cherche les erreurs et vérifie l'architecture ; Prettier met le code en forme.                 |
 
@@ -37,11 +38,11 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 │   │   ├── src/
 │   │   │   ├── server.ts     ← démarre le serveur
 │   │   │   ├── app.ts        ← construit l'application
-│   │   │   ├── modules/      ← un dossier par sujet métier (identity, companies…)
-│   │   │   └── shared/       ← ce qui sert à tous les modules (config, base, erreurs…)
+│   │   │   ├── modules/      ← un dossier par sujet métier (identity, companies, notifications…)
+│   │   │   └── shared/       ← ce qui sert à tous les modules (config, base, erreurs, événements, mails…)
 │   │   └── test/             ← outils pour les tests
 │   └── web/                  ← le futur front React (squelette vide)
-├── docker-compose.yml        ← la base PostgreSQL
+├── docker-compose.yml        ← la base PostgreSQL et Mailpit (faux serveur mail, document 7)
 ├── docs/                     ← documentation (tu es ici)
 ├── SPEC.md                   ← toutes les règles numérotées (R1, R60…)
 └── CLAUDE.md                 ← mémoire du projet
@@ -51,7 +52,7 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 
 Deux fichiers séparés, exprès :
 
-- `apps/api/src/app.ts:23` : `buildApp()` **construit** l'application (logger, gestion des erreurs, routes)
+- `apps/api/src/app.ts:27` : `buildApp()` **construit** l'application (logger, gestion des erreurs, routes)
   mais **n'écoute pas** de port.
 - `apps/api/src/server.ts:6` l'appelle, puis `server.ts:22` lance vraiment l'écoute sur le port 3000.
 
@@ -61,7 +62,7 @@ port réseau. Ils testent donc exactement la même application que la vraie (voi
 `server.ts:14-19` gère aussi l'arrêt propre : quand tu fais `Ctrl+C`, le serveur finit les requêtes en
 cours, ferme la connexion à la base (`server.ts:9-11`), puis s'arrête.
 
-`app.ts:31-47` enregistre les routes. Tout est mis sous le préfixe `/api/v1` (règle R15) : le jour où on
+`app.ts:36-54` enregistre les routes. Tout est mis sous le préfixe `/api/v1` (règle R15) : le jour où on
 changera l'API de façon incompatible, on pourra créer `/api/v2` sans casser les anciens clients.
 
 ## Le trajet complet d'une requête

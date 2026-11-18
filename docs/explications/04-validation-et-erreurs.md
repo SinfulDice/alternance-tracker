@@ -138,7 +138,7 @@ bug) sont les seules exceptions : elles arrivent avant notre code, ou en dehors.
 - **La validation est faite par le service** (section suivante).
 - **Le 401 de l'access token est décidé par `identity.service.ts`.** Le hook `authenticate`
   (`modules/identity/identity.hooks.ts:12-14`) ne décide rien : il passe au service la vérification du
-  jeton, et `checkAccessToken` (`identity.service.ts:103`) lance le 401 si elle échoue. Le détail est
+  jeton, et `checkAccessToken` (`identity.service.ts:116`) lance le 401 si elle échoue. Le détail est
   dans le document 6.
 
 Importer **seulement un type** de `errors.ts` (`import type { ErrorFields }`) reste permis partout : un
@@ -176,7 +176,7 @@ Avant, cette erreur remontait jusqu'au gestionnaire central et donnait un 500. M
 
 Résultat : le client reçoit le même `409 COMPANY_NAME_TAKEN` que d'habitude. Même mécanisme pour deux
 inscriptions simultanées avec le même email (`identity.repository.ts`, `DUPLICATE_EMAIL` →
-`409 EMAIL_ALREADY_USED`, `identity.service.ts:49`).
+`409 EMAIL_ALREADY_USED`, `identity.service.ts:53`).
 
 **Pourquoi le repository ne lance-t-il pas directement une `ConflictError` ?** Parce que l'erreur doit venir
 du service (R38). Le repository sait seulement « la base a refusé un doublon », pas ce que ça veut dire
@@ -246,7 +246,7 @@ Elle suit les mêmes couches qu'un module, pour respecter R37 et R38 :
   `ServiceUnavailableError`, avec l'erreur d'origine en `cause` (pour les logs).
 
 La fonction qui teste la base est reçue **en option**. En test, on lui passe une fonction qui échoue exprès,
-pour vérifier le 503 sans arrêter PostgreSQL (`app.ts:13,34`).
+pour vérifier le 503 sans arrêter PostgreSQL (`app.ts:15,41`).
 
 ## La configuration : `shared/config/env.ts`
 
@@ -264,20 +264,22 @@ PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 (`env.ts:11`) : `coerce` convertit `"3000"` en `3000`, puis on vérifie que c'est un entier valide, sinon on
 prend 3000 par défaut.
 
-`env.ts:34-43` : si une variable est mauvaise, l'API **refuse de démarrer** avec un message clair
+`env.ts:39-48` : si une variable est mauvaise, l'API **refuse de démarrer** avec un message clair
 (`DATABASE_URL: is required`). C'est mieux que démarrer puis planter plus tard, de façon incompréhensible
 (R20).
+
+Les variables des mails (`env.ts:27-29`, R177) ont toutes une valeur par défaut qui vise Mailpit (document 7) : rien à ajouter dans `.env` pour développer.
 
 Les variables de l'authentification (`env.ts:17-24`, R110) suivent la même logique : `JWT_SECRET` n'a **pas de
 valeur par défaut** et doit faire au moins 32 caractères (un secret court se devine), `JWT_ACCESS_TTL` vaut
 `15m` par défaut et `REFRESH_TOKEN_TTL_DAYS` vaut `7`.
 
-`env.ts:46` : la config est chargée une seule fois. Les autres fichiers font `import { config }` et
+`env.ts:51` : la config est chargée une seule fois. Les autres fichiers font `import { config }` et
 reçoivent des valeurs typées et sûres.
 
 ## Les logs
 
-Fastify intègre **pino**, un logger qui écrit une ligne par événement (`app.ts:57-66`) :
+Fastify intègre **pino**, un logger qui écrit une ligne par événement (`app.ts:68-77`) :
 
 - en développement, des lignes colorées et lisibles (`pino-pretty`) ;
 - en production, du JSON, facile à analyser par des outils ;
