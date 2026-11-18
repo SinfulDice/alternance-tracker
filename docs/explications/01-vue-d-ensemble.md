@@ -41,7 +41,7 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 │   │   │   ├── modules/      ← un dossier par sujet métier (identity, companies, notifications…)
 │   │   │   └── shared/       ← ce qui sert à tous les modules (config, base, erreurs, événements, mails…)
 │   │   └── test/             ← outils pour les tests
-│   └── web/                  ← le futur front React (squelette vide)
+│   └── web/                  ← la console de test de l'API (document 8), pas encore le vrai front
 ├── docker-compose.yml        ← la base PostgreSQL et Mailpit (faux serveur mail, document 7)
 ├── docs/                     ← documentation (tu es ici)
 ├── SPEC.md                   ← toutes les règles numérotées (R1, R60…)

@@ -1,0 +1,53 @@
+import type { ReactNode } from 'react';
+import { type ApiCall, errCodeOf, type HttpMethod } from './api/client';
+
+/** What every section receives: sends a request, shows its answer, and returns it. */
+export type Run = (method: HttpMethod, path: string, body?: unknown) => Promise<ApiCall>;
+
+/** The message of `fields[name]` in an error body (SPEC R32, R106), if any. */
+export function fieldError(call: ApiCall | null, name: string): string | undefined {
+  const fields = (call?.body as { fields?: Record<string, string> } | null)?.fields;
+  return fields?.[name];
+}
+
+/** A labelled input, with the API's message for this field under it (R106). */
+export function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label>
+      {label}
+      {children}
+      {error && <small role="alert">{error}</small>}
+    </label>
+  );
+}
+
+/** "COMPANY_NAME_TAKEN : A company named … already exists", next to the form (R106). */
+export function ErrorLine({ call }: { call: ApiCall | null }) {
+  if (!call) return null;
+  const errCode = errCodeOf(call);
+  if (!errCode) return null;
+  const message = (call.body as { message?: string }).message;
+  return (
+    <p role="alert">
+      <strong>{errCode}</strong> : {message}
+    </p>
+  );
+}
+
+/** True when the call succeeded (2xx). */
+export function ok(call: ApiCall): boolean {
+  return call.status >= 200 && call.status < 300;
+}
+
+/** The `data` of a success body (SPEC R36). */
+export function dataOf<T>(call: ApiCall): T {
+  return (call.body as { data: T }).data;
+}

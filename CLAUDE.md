@@ -77,7 +77,7 @@ pnpm db:seed                              # compte demo@example.com / demo-passw
 
 # Au quotidien
 pnpm dev            # API sur http://localhost:3000 (redémarre à chaque sauvegarde)
-pnpm dev:web        # front sur http://localhost:5173
+pnpm dev:web        # console de test de l'API sur http://localhost:5173 (lancer `pnpm dev` avant)
                     # mails envoyés par l'API (Mailpit) : http://localhost:8025
 pnpm test           # tous les tests
 pnpm lint           # ESLint + vérification du format Prettier
@@ -289,16 +289,20 @@ apps/api/
   `EventEmitter`, module `notifications` (bienvenue, nouvelle connexion, profil modifié), nodemailer +
   Mailpit en dev. La réponse n'attend pas le mail ; un échec est seulement loggé. Branche
   `feat/events-mail`.
-- 119 tests, tous verts. `pnpm lint` propre. Testé pour de vrai avec `curl` et Mailpit.
+- 131 tests, tous verts (119 API + 12 console web). `pnpm lint` propre. Testé pour de vrai avec `curl` et Mailpit.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
-- `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
+- `apps/web` (2026-11-18, SPEC section 10) : **console de test de l'API**, pas le vrai front. Une page sans
+  design (styles du navigateur) : santé, compte, entreprises, lien Mailpit, dernière réponse brute.
+  Access token en mémoire seulement, refresh automatique (un seul à la fois). Passe par le proxy de Vite
+  (pas de CORS). Branche `feat/web-console`.
 - Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module, et `docs/explications/`
   (un document par grosse partie de l'app, pour comprendre le code).
 - Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), **vérifié dans une vraie
   session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
   `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
 
-**Pas fait (volontairement)** : tout le reste. Pas d'autres entités, pas de front. Côté auth : pas de
+**Pas fait (volontairement)** : tout le reste. Pas d'autres entités, pas de vrai front (la console web
+n'est qu'un outil de test). Côté auth : pas de
 changement d'email ou de mot de passe, pas de limite de tentatives de connexion (`SPEC.md`, section 12).
 
 **Prochaine étape probable** : le CRUD d'un deuxième module (`offers`) en suivant la recette ci-dessus,
@@ -309,6 +313,9 @@ candidatures ; les évolutions de l'auth listées en section 12 ; le portage du 
 `claude/vigilant-hypatia-g3t4j8` (écrit avant l'auth, à adapter).
 
 ## Règles front
+
+(Elles valent pour le **vrai** front. La console de test actuelle, SPEC section 10, n'a volontairement
+aucun design : ne pas lui en ajouter un, le remplacer le moment venu.)
 
 Je veux éviter le design « générique fait par une IA ».
 

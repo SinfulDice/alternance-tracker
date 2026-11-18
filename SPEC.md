@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Section 13 (événements et mails) **validée le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -141,9 +141,21 @@ service**, **une erreur de la base n'est jamais renvoyée au client**.
 - **R92** `[manuel]` `pnpm db:seed` insère quelques entreprises bordelaises fictives, appartenant au compte de démo (R160) ; le relancer ne crée pas de doublons.
 - **R93** `[manuel]` `CLAUDE.md` à la racine suffit pour reprendre le projet sans cette conversation, et contient la section « Règles front » recopiée telle quelle.
 
-## 10. Web (squelette)
+## 10. Web : console de test de l'API _(validée le 2026-11-18)_
 
-- **R100** `[manuel]` `apps/web` est un squelette Vite + React + TypeScript qui démarre et se compile. Aucun design, aucun composant stylé.
+`apps/web` est un **outil pour appeler l'API** depuis le navigateur, à la place de `curl` (développement, démo à l'oral). Ce n'est **pas** le vrai front : celui-ci viendra plus tard, avec la méthode des « Règles front » (`CLAUDE.md`).
+
+- **R100** `[manuel]` Vite + React + TypeScript. **Aucun design** : les styles par défaut du navigateur (police, champs, boutons natifs). Un seul fichier CSS, limité à la mise en page (espacements, colonnes, largeur) : aucune couleur, aucune police, aucune ombre. _(Modifiée le 2026-11-18 : le squelette devient une console de test.)_
+- **R102** `[test]` Tous les appels passent par une seule fonction cliente (`src/api/client.ts`), qui renvoie le statut HTTP et le corps JSON **tels quels**. La page affiche toujours la **dernière réponse brute** (méthode, URL, statut, JSON) : on voit exactement le format `{ code, data, meta? }` ou `{ code, message, fields?, errCode }`.
+- **R103** `[test]` **⚠ CHOIX** L'access token est gardé **en mémoire seulement** (variable JavaScript), jamais dans `localStorage` : un script malveillant injecté dans la page ne pourrait pas le lire après coup. Le refresh token reste dans son cookie httpOnly, géré par le navigateur. Au chargement de la page, la console appelle `POST /auth/refresh` pour retrouver la session (si le cookie existe).
+- **R104** `[test]` Si une route protégée répond 401 `INVALID_ACCESS_TOKEN`, le client appelle `POST /auth/refresh` **une fois**, puis rejoue la requête avec le nouveau jeton. Si le refresh échoue, la console passe à l'état « déconnecté ». La réponse affichée est celle de la requête rejouée.
+- **R105** `[manuel]` Sections de la page :
+  - **Santé** : un bouton `GET /health`.
+  - **Compte** : inscription, connexion, déconnexion, `GET /me`, `PATCH /me` (nom). En haut, l'état : « connecté en tant que … » ou « déconnecté ».
+  - **Entreprises** : liste paginée (`page`, `limit`, `city`, `q`) affichée en tableau, création et modification (tous les champs de R61 à R65 ; un champ laissé vide n'est pas envoyé à la création, et vaut `null` à la modification), suppression.
+  - **Mails** : un lien vers Mailpit (http://localhost:8025).
+- **R106** `[manuel]` Une erreur de l'API s'affiche à côté du formulaire concerné : `errCode`, `message`, et chaque entrée de `fields` sous son champ.
+- **R107** `[manuel]` La console passe par le proxy de Vite (`/api` → `http://localhost:3000`) : même origine pour le navigateur, donc pas de CORS à configurer dans l'API.
 - **R101** `[manuel]` Favicon propre au projet (jamais le logo Vite) : un SVG représentant des colonnes de kanban (trois barres verticales de hauteurs différentes), avec `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`.
 
 ## 11. Module `identity` : comptes, JWT, isolation _(étape du cours, validée le 2026-11-18)_
