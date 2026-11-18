@@ -179,14 +179,15 @@ ses erreurs (R106), avec les petits composants de `ui.tsx` :
 - `list` (`:31-45`) : construit `?city=Bordeaux&q=…` avec `URLSearchParams`, en laissant de côté les filtres
   vides.
 - Le tableau est mis à jour **à partir des réponses** de création, modification et suppression
-  (`saved`, `:53-58` ; `remove`, `:47-51`), sans recharger la liste : sinon, la « dernière réponse »
+  (`saved`, `:56-62` ; `remove`, `:47-54`), sans recharger la liste : sinon, la « dernière réponse »
   affichée serait celle de la liste, pas celle de ton action.
-- `CompanyForm` (`:140`) sert à la fois à créer et à modifier. **`key={editing?.id ?? 'new'}`** (`:129`) :
+  `changeTotal` (`:64-67`) ajuste aussi « N au total » (+1 à la création, −1 à la suppression).
+- `CompanyForm` (`:149`) sert à la fois à créer et à modifier. **`key={editing?.id ?? 'new'}`** (`:138`) :
   quand la `key` d'un composant change, React le **jette et en recrée un neuf**. Cliquer « Modifier » donne
   donc un formulaire prérempli, et « Annuler » un formulaire vide.
-- À l'envoi (`:153-173`), un champ vide n'est **pas envoyé** à la création, mais vaut **`null`** à la
-  modification (`:163`), ce qui l'efface (R65, R105).
-- `const formElement = event.currentTarget` (`:156`) est gardé **avant** le `await` : une fois l'événement
+- À l'envoi (`:162-182`), un champ vide n'est **pas envoyé** à la création, mais vaut **`null`** à la
+  modification (`:172`), ce qui l'efface (R65, R105).
+- `const formElement = event.currentTarget` (`:165`) est gardé **avant** le `await` : une fois l'événement
   terminé, React vide `event.currentTarget`. Il sert à vider le formulaire après une création réussie.
 
 ## Les tests

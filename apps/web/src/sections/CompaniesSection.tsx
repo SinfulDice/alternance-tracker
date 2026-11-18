@@ -47,14 +47,23 @@ export function CompaniesSection({ run }: { run: Run }) {
   async function remove(company: Company) {
     if (!window.confirm(`Supprimer « ${company.name} » ?`)) return;
     const call = await run('DELETE', `/companies/${company.id}`);
-    if (ok(call)) setCompanies((rows) => rows.filter((row) => row.id !== company.id));
+    if (ok(call)) {
+      setCompanies((rows) => rows.filter((row) => row.id !== company.id));
+      changeTotal(-1);
+    }
   }
 
   function saved(company: Company, created: boolean) {
     setCompanies((rows) =>
       created ? [company, ...rows] : rows.map((row) => (row.id === company.id ? company : row)),
     );
+    if (created) changeTotal(+1);
     setEditing(null);
+  }
+
+  /** Keeps "N au total" in line with the table after a creation or a deletion. */
+  function changeTotal(delta: number) {
+    setMeta((current) => current && { ...current, total: current.total + delta });
   }
 
   return (
