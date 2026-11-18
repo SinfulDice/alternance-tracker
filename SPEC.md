@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** (toute modification passe par ce fichier, puis les tests, puis le code).
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) et règles modifiées **validées le 2026-11-18** (toute modification passe par ce fichier, puis les tests, puis le code).
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -15,7 +15,9 @@ Les points marqués **⚠ CHOIX** sont des décisions que ton brief ne tranchait
 **v1 (cette session)** : fondations du monorepo, socle partagé, module `companies` en CRUD complet,
 dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
-**Plus tard (pas codé maintenant)** : auth et multi-utilisateurs, contacts, offres, candidatures + machine à états
+**Étape en cours (2026-11-18)** : authentification JWT et isolation des données par utilisateur (section 11).
+
+**Plus tard (pas codé maintenant)** : contacts, offres, candidatures + machine à états
 
 - historique, entretiens, relances planifiées, documents, stats, import via extension Chrome + Ollama,
   récap Discord/email, export .ics, front React (kanban, page « Aujourd'hui »), PWA.
@@ -51,12 +53,13 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "error": { "code", "message", "details"? } }`.
 - **R31** `[test]` Correspondance des erreurs métier :
 
-  | Classe             | HTTP | `code`             |
-  | ------------------ | ---- | ------------------ |
-  | `ValidationError`  | 400  | `VALIDATION_ERROR` |
-  | `NotFoundError`    | 404  | `NOT_FOUND`        |
-  | `ConflictError`    | 409  | `CONFLICT`         |
-  | toute autre erreur | 500  | `INTERNAL_ERROR`   |
+  | Classe              | HTTP | `code`             |
+  | ------------------- | ---- | ------------------ |
+  | `ValidationError`   | 400  | `VALIDATION_ERROR` |
+  | `UnauthorizedError` | 401  | `UNAUTHORIZED`     |
+  | `NotFoundError`     | 404  | `NOT_FOUND`        |
+  | `ConflictError`     | 409  | `CONFLICT`         |
+  | toute autre erreur  | 500  | `INTERNAL_ERROR`   |
 
 - **R32** `[test]` Pour une erreur de validation, `details` liste chaque champ en cause : `[{ "path": "name", "message": "..." }]`.
 - **R33** `[test]` Une erreur 500 ne montre jamais le détail technique au client (pas de stack, pas de message SQL) ; le détail est seulement dans les logs.
@@ -86,7 +89,7 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R63** `[test]` `website`, s'il est fourni, doit être une URL en `http://` ou `https://`.
 - **R64** `[test]` **⚠ CHOIX** `size` vaut `TPE` (moins de 10 salariés), `PME` (10–249), `ETI` (250–4999) ou `GE` (5000 et plus). Toute autre valeur → 400.
 - **R65** `[test]` Longueurs maximales : `sector` 100, `city` 100, `website` 500, `notes` 5000.
-- **R66** `[test]` **⚠ CHOIX** Deux entreprises ne peuvent pas avoir le même nom, sans tenir compte des majuscules (`Acme` = `acme`) → 409 `CONFLICT`. Vaut à la création et à la modification.
+- **R66** `[test]` **⚠ CHOIX** Deux entreprises **d'un même utilisateur** ne peuvent pas avoir le même nom, sans tenir compte des majuscules (`Acme` = `acme`) → 409 `CONFLICT`. Vaut à la création et à la modification. _(« par utilisateur » ajouté le 2026-11-18, voir R153.)_
 - **R67** `[test]` Un champ inconnu dans le corps de la requête → 400 (pas ignoré en silence). `id`, `createdAt`, `updatedAt` ne peuvent pas être envoyés par le client.
 
 ### Routes (toutes sous `/api/v1`)
@@ -110,9 +113,9 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
 ## 9. Autres modules, docs, seed
 
-- **R90** `[manuel]` Les modules `identity`, `offers`, `applications`, `interviews`, `reminders`, `documents`, `insights` contiennent seulement un `README.md` (responsabilité, entités, futures routes). Aucun code.
+- **R90** `[manuel]` Les modules `offers`, `applications`, `interviews`, `reminders`, `documents`, `insights` contiennent seulement un `README.md` (responsabilité, entités, futures routes). Aucun code.
 - **R91** `[manuel]` `docs/domain.md` décrit les entités, leurs relations et la future machine à états des candidatures ; `docs/roadmap.md` liste les étapes futures.
-- **R92** `[manuel]` `pnpm db:seed` insère quelques entreprises bordelaises fictives ; le relancer ne crée pas de doublons.
+- **R92** `[manuel]` `pnpm db:seed` insère quelques entreprises bordelaises fictives, appartenant au compte de démo (R160) ; le relancer ne crée pas de doublons.
 - **R93** `[manuel]` `CLAUDE.md` à la racine suffit pour reprendre le projet sans cette conversation, et contient la section « Règles front » recopiée telle quelle.
 
 ## 10. Web (squelette)
@@ -120,7 +123,64 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R100** `[manuel]` `apps/web` est un squelette Vite + React + TypeScript qui démarre et se compile. Aucun design, aucun composant stylé.
 - **R101** `[manuel]` Favicon propre au projet (jamais le logo Vite) : un SVG représentant des colonnes de kanban (trois barres verticales de hauteurs différentes), avec `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`.
 
-## 11. Décisions reportées (à trancher plus tard, notées ici pour ne pas les oublier)
+## 11. Module `identity` : comptes, JWT, isolation _(étape du cours, validée le 2026-11-18)_
 
-- Multi-utilisateurs : en v1, les entreprises n'ont pas de propriétaire. Quand `identity` arrivera, chaque donnée portera un `userId` et l'unicité du nom (R66) deviendra « par utilisateur ».
+### Principe
+
+Connexion par email + mot de passe. L'API renvoie deux jetons :
+
+- un **access token** (JWT signé, 15 min) envoyé par le client à chaque requête dans `Authorization: Bearer <jeton>` ;
+- un **refresh token** (7 jours) rangé dans un **cookie httpOnly**, qui sert seulement à obtenir un nouvel access token sans retaper le mot de passe. Il est enregistré en base, ce qui permet un vrai logout.
+
+### Configuration
+
+- **R110** `[test]` Nouvelles variables, validées comme les autres (R20) : `JWT_SECRET` (obligatoire, 32 caractères minimum), `JWT_ACCESS_TTL` (défaut `15m`), `REFRESH_TOKEN_TTL_DAYS` (défaut `7`). Sans `JWT_SECRET` valide, l'API refuse de démarrer.
+
+### Données
+
+- **R111** `[test]` Un utilisateur a : `id` (uuid), `email`, `name`, `passwordHash`, `createdAt`, `updatedAt`.
+- **R112** `[test]` Un utilisateur renvoyé par l'API contient **exactement** `id`, `email`, `name`, `createdAt`, `updatedAt` (choisis par le presenter, comme R82). `passwordHash` n'apparaît jamais.
+- **R113** `[test]` Le mot de passe est haché avec **argon2** (argon2id) avant d'être enregistré ; il n'est jamais stocké ni loggé en clair.
+- **R114** `[test]` **⚠ CHOIX** Le refresh token est une suite aléatoire de 32 octets (pas un JWT : on le vérifie de toute façon en base). En base, on ne garde que son **empreinte SHA-256**, avec l'utilisateur et la date d'expiration : une fuite de la base ne donne pas de jetons utilisables.
+
+### Inscription et connexion (routes publiques)
+
+- **R120** `[test]` `POST /auth/register` avec `{ email, password, name }` crée le compte et renvoie 201 `{ "user": {...}, "accessToken": "..." }` + le cookie de refresh (R125) : l'utilisateur est connecté directement.
+- **R121** `[test]` `email` : email valide, enregistré sans espaces autour et en minuscules. `name` : 1 à 100 caractères après suppression des espaces autour. `password` : 8 à 128 caractères, sans autre contrainte. Champ manquant, invalide ou inconnu → 400.
+- **R122** `[test]` Un email déjà utilisé (sans tenir compte des majuscules) → 409 `CONFLICT`.
+- **R123** `[test]` `POST /auth/login` avec `{ email, password }` corrects → 200, même corps que R120 + nouveau cookie de refresh. L'email est comparé sans tenir compte des majuscules.
+- **R124** `[test]` **⚠ CHOIX** Email inconnu **ou** mauvais mot de passe → 401 `UNAUTHORIZED` avec **le même message** (`Invalid email or password`) : on ne révèle pas quels emails ont un compte.
+- **R125** `[test]` **⚠ CHOIX** Le cookie s'appelle `refresh_token` : `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, durée = `REFRESH_TOKEN_TTL_DAYS`, `Secure` quand `NODE_ENV=production`.
+
+### Jetons
+
+- **R130** `[test]` L'access token est un JWT signé HS256 avec `JWT_SECRET`, qui contient `sub` (l'id de l'utilisateur) et expire après `JWT_ACCESS_TTL`.
+- **R131** `[test]` `POST /auth/refresh` avec un cookie de refresh valide → 200 `{ "accessToken": "..." }` + un **nouveau** cookie. L'ancien refresh token est supprimé en base (**rotation**) : le réutiliser → 401.
+- **R132** `[test]` Cookie absent, inconnu ou expiré → 401 `UNAUTHORIZED`.
+- **R133** `[test]` `POST /auth/logout` supprime en base le refresh token du cookie, efface le cookie, et renvoie 204. Sans cookie ou avec un cookie inconnu : 204 aussi (rien à faire).
+- **R134** `[test]` Chaque connexion (register, login) crée sa propre session : se connecter sur un deuxième appareil ne déconnecte pas le premier, et le logout ne ferme que la session de son cookie.
+
+### Routes protégées
+
+- **R140** `[test]` Toutes les routes demandent un access token valide, **sauf** `GET /health`, `POST /auth/register`, `/auth/login`, `/auth/refresh` et `/auth/logout`.
+- **R141** `[test]` En-tête `Authorization` absent, mal formé, jeton à la signature fausse ou expiré → 401 `UNAUTHORIZED` (format d'erreur standard, R30). Le client réagit à un 401 en appelant `/auth/refresh`.
+- **R142** `[test]` `GET /me` renvoie 200 avec l'utilisateur connecté (format R112).
+- **R143** `[test]` `PATCH /me` permet seulement de changer `name` (règles de R121) → 200 avec l'utilisateur à jour. Corps vide, `email`, `password` ou tout autre champ → 400.
+- **R144** `[test]` Les logs ne contiennent jamais l'en-tête `Authorization`, le cookie, ni le mot de passe (masqués par pino).
+
+### Isolation des données
+
+- **R150** `[test]` Chaque entreprise appartient à un utilisateur (`userId`, fixé par le serveur à la création, jamais envoyé par le client). Le `userId` n'apparaît pas dans les réponses (R82 inchangée).
+- **R151** `[test]` `GET /companies` ne liste que les entreprises de l'utilisateur connecté ; `meta.total` ne compte que les siennes.
+- **R152** `[test]` `GET`, `PATCH` ou `DELETE /companies/:id` sur l'entreprise d'un autre utilisateur → 404 `NOT_FOUND`, exactement comme si elle n'existait pas, et rien n'est modifié.
+- **R153** `[test]` L'unicité du nom (R66) devient **par utilisateur** : deux utilisateurs peuvent chacun avoir une entreprise `Acme`, un même utilisateur non.
+
+### Seed et migration
+
+- **R160** `[manuel]` `pnpm db:seed` crée un compte de démo `demo@example.com` / `demo-password`, propriétaire des 8 entreprises fictives. Relancer le seed ne crée pas de doublons (R92).
+- **R161** `[manuel]` La migration qui ajoute `user_id` vide la table `companies` (données de dev fictives, recréées par le seed).
+
+## 12. Décisions reportées (à trancher plus tard, notées ici pour ne pas les oublier)
+
 - Suppression d'une entreprise liée à des candidatures (voir R76).
+- Auth, plus tard : changer d'email ou de mot de passe, supprimer son compte, limiter les tentatives de connexion (anti force brute), détecter la réutilisation d'un refresh token volé (fermer alors toutes les sessions), CORS avec cookies quand le front appellera l'API.

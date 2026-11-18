@@ -27,6 +27,11 @@ et pouvoir le défendre à l'oral.
 5. **Poser les questions avant** une nouvelle fonctionnalité ou un choix structurant.
 6. Langue : **code, messages d'erreur de l'API et commits en anglais** ; **documentation en français** (R8).
 7. Avant de rendre la main : `pnpm lint`, `pnpm test`, et tester les routes pour de vrai (`curl`).
+8. **Garder `docs/explications/` à jour** (demandé par l'auteur le 2026-11-18) : un document `.md` par
+   grosse partie de l'app (base, architecture, erreurs, tests, JWT…), en français simple, avec les
+   références `fichier:ligne`. À chaque changement de code, mettre à jour les documents concernés (y compris
+   les numéros de ligne cités) ; créer un nouveau document quand une nouvelle grosse partie apparaît (un
+   module, le bus d'événements, les tâches planifiées…) et l'ajouter au sommaire `docs/explications/README.md`.
 
 ### Préférences de l'auteur
 
@@ -234,7 +239,8 @@ apps/api/
 - 51 tests, tous verts. `pnpm lint` propre.
 - Seed de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
-- Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module.
+- Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module, et `docs/explications/`
+  (un document par grosse partie de l'app, pour comprendre le code).
 - Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), **vérifié dans une vraie
   session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
   `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
@@ -244,7 +250,7 @@ apps/api/
 **Prochaine étape probable** : le CRUD d'un deuxième module (`offers`) en suivant la recette ci-dessus,
 puis le lien entre une offre et son entreprise. Suivre l'ordre du cours.
 
-**Décisions en attente** (détail dans `SPEC.md`, section 11) : sort d'une entreprise supprimée qui a des
+**Décisions en attente** (détail dans `SPEC.md`, section 12) : sort d'une entreprise supprimée qui a des
 candidatures ; unicité du nom « par utilisateur » quand `identity` arrivera.
 
 ## Règles front
