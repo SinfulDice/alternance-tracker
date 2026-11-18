@@ -18,11 +18,15 @@ PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 (`env.ts:11`) : `coerce` convertit `"3000"` en `3000`, puis on vérifie que c'est un entier valide, sinon on
 prend 3000 par défaut.
 
-`env.ts:25-34` : si une variable est mauvaise, l'API **refuse de démarrer** avec un message clair
+`env.ts:34-43` : si une variable est mauvaise, l'API **refuse de démarrer** avec un message clair
 (`DATABASE_URL: is required`). C'est mieux que démarrer puis planter plus tard, de façon incompréhensible
 (R20).
 
-`env.ts:37` : la config est chargée une seule fois. Les autres fichiers font `import { config }` et
+Les variables de l'authentification (`env.ts:17-24`, R110) suivent la même logique : `JWT_SECRET` n'a **pas de
+valeur par défaut** et doit faire au moins 32 caractères (un secret court se devine), `JWT_ACCESS_TTL` vaut
+`15m` par défaut et `REFRESH_TOKEN_TTL_DAYS` vaut `7`.
+
+`env.ts:46` : la config est chargée une seule fois. Les autres fichiers font `import { config }` et
 reçoivent des valeurs typées et sûres.
 
 ## La validation des requêtes : `shared/http/validate.ts`
@@ -66,6 +70,7 @@ throw new NotFoundError(`Company ${id} not found`);
   | Classe                    | HTTP | `code`                |
   | ------------------------- | ---- | --------------------- |
   | `ValidationError`         | 400  | `VALIDATION_ERROR`    |
+  | `UnauthorizedError`       | 401  | `UNAUTHORIZED`        |
   | `NotFoundError`           | 404  | `NOT_FOUND`           |
   | `ConflictError`           | 409  | `CONFLICT`            |
   | `ServiceUnavailableError` | 503  | `SERVICE_UNAVAILABLE` |
@@ -122,11 +127,11 @@ Un module réutilise le schéma en l'étendant : `paginationQuerySchema.extend({
 ou un outil de surveillance l'appelle régulièrement pour savoir si l'API va bien.
 
 La fonction qui teste la base est reçue **en option** (`health.routes.ts:4,11`). En test, on lui passe une
-fonction qui échoue exprès, pour vérifier le 503 sans arrêter PostgreSQL (`app.ts:10,27`).
+fonction qui échoue exprès, pour vérifier le 503 sans arrêter PostgreSQL (`app.ts:12,33`).
 
 ## Les logs
 
-Fastify intègre **pino**, un logger qui écrit une ligne par événement (`app.ts:37-44`) :
+Fastify intègre **pino**, un logger qui écrit une ligne par événement (`app.ts:56-65`) :
 
 - en développement, des lignes colorées et lisibles (`pino-pretty`) ;
 - en production, du JSON, facile à analyser par des outils ;

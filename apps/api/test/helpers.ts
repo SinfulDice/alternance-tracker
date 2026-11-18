@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
 import { prisma } from '../src/shared/db/prisma.js';
 
 /** A well-formed id that matches no row. */
@@ -13,7 +15,47 @@ export async function resetDatabase(): Promise<void> {
       'resetDatabase() must only run against a database whose name ends with "_test"',
     );
   }
+  // Children first: a company or a session cannot outlive its user.
+  await prisma.refreshToken.deleteMany();
   await prisma.company.deleteMany();
+  await prisma.user.deleteMany();
+}
+
+export type TestUser = {
+  user: { id: string; email: string; name: string };
+  password: string;
+  accessToken: string;
+  /** Value of the refresh_token cookie. */
+  refreshToken: string;
+  /** Ready-made header: `inject({ headers: testUser.authHeader })`. */
+  authHeader: { authorization: string };
+};
+
+/** Creates an account through the real API (each call gets a unique email) and returns its tokens. */
+export async function registerUser(
+  app: FastifyInstance,
+  fields: { email?: string; password?: string; name?: string } = {},
+): Promise<TestUser> {
+  const payload = {
+    email: `user-${randomUUID()}@example.com`,
+    password: 'correct-horse-battery',
+    name: 'Test User',
+    ...fields,
+  };
+  const response = await app.inject({ method: 'POST', url: '/api/v1/auth/register', payload });
+  if (response.statusCode !== 201) {
+    throw new Error(`registerUser failed (${response.statusCode}): ${response.body}`);
+  }
+  const { user, accessToken } = response.json();
+  const cookie = response.cookies.find((c) => c.name === 'refresh_token');
+  if (!cookie) throw new Error('registerUser: no refresh_token cookie');
+  return {
+    user,
+    password: payload.password,
+    accessToken,
+    refreshToken: cookie.value,
+    authHeader: { authorization: `Bearer ${accessToken}` },
+  };
 }
 
 export async function closeDatabase(): Promise<void> {

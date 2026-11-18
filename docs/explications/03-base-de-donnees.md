@@ -42,6 +42,7 @@ générer le client TypeScript.
 ```prisma
 model Company {
   id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
   name      String   @db.VarChar(200)
   sector    String?  @db.VarChar(100)
   createdAt DateTime @default(now()) @map("created_at")
@@ -50,7 +51,7 @@ model Company {
 }
 ```
 
-(`schema.prisma:22-37`, raccourci). À lire ainsi :
+(`schema.prisma:54-73`, raccourci). À lire ainsi :
 
 - `@id @default(uuid())` : la clé primaire est un **UUID** (`a3f1…`) généré automatiquement. Contrairement
   à un compteur `1, 2, 3`, un UUID ne laisse pas deviner combien d'entreprises existent.
@@ -75,18 +76,33 @@ serveur) obtient exactement la même base.
 3. l'applique ;
 4. régénère le client Prisma (Prisma 7 ne le fait plus tout seul).
 
-Il y a un ajout fait **à la main** dans la première migration
-(`migrations/20261116142133_init/migration.sql:22-25`) :
+Il y a deux migrations pour l'instant :
+
+| Migration                 | Ce qu'elle fait                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `20261116142133_init`     | crée la table `companies`                                                           |
+| `20261118082700_identity` | crée `users` et `refresh_tokens`, ajoute `user_id` à `companies` (authentification) |
+
+Chacune contient un ajout fait **à la main**. Dans la deuxième
+(`migrations/20261118082700_identity/migration.sql:54-55`) :
 
 ```sql
-CREATE UNIQUE INDEX "companies_name_lower_key" ON "companies" (lower("name"));
+DROP INDEX "companies_name_lower_key";
+CREATE UNIQUE INDEX "companies_user_id_name_lower_key" ON "companies" ("user_id", lower("name"));
 ```
 
-Un **index unique** empêche deux lignes d'avoir la même valeur. Ici la valeur est `lower(name)`, le nom en
-minuscules : `Acme` et `acme` sont donc refusés ensemble (R66). Prisma ne sait pas décrire un index sur
-une _expression_, d'où le SQL écrit à la main. **Il ne faut pas le supprimer.**
+Un **index unique** empêche deux lignes d'avoir la même valeur. Ici la valeur est le couple
+`(user_id, lower(name))` : le propriétaire et le nom en minuscules. Un même utilisateur ne peut donc pas
+avoir `Acme` et `acme` (R66), mais deux utilisateurs peuvent chacun avoir leur `Acme` (R153). Prisma ne
+sait pas décrire un index sur une _expression_ (`lower(...)`), d'où le SQL écrit à la main. **Il ne faut
+pas le supprimer.** (La première migration créait la version sans `user_id`, que la deuxième remplace.)
 
-Pourquoi un index en plus de la vérification dans le service (`companies.service.ts:60`) ? Si deux
+L'autre ajout à la main, au début de la deuxième migration (`migration.sql:1-4`), est un
+`DELETE FROM "companies"` : on ne peut pas ajouter une colonne `user_id` **obligatoire** à des lignes qui
+n'ont pas de propriétaire. Prisma l'a signalé en créant la migration. Comme ce sont des données de dev
+fictives, on les supprime et le seed les recrée (R161).
+
+Pourquoi un index en plus de la vérification dans le service (`companies.service.ts:72`) ? Si deux
 requêtes arrivent au même instant, elles peuvent toutes les deux passer la vérification avant que l'une
 écrive. L'index est le **filet de sécurité** : la base refuse la deuxième insertion.
 
@@ -108,7 +124,7 @@ alors `ILIKE`, où `%` veut dire « n'importe quoi » et `_` « un caractère qu
 chercher `100%` trouverait **toutes** les entreprises qui contiennent `100`.
 
 `shared/db/like.ts:7-9` ajoute un `\` devant ces caractères pour qu'ils soient cherchés tels quels. Il est
-utilisé partout où du texte de l'utilisateur part dans une recherche (`companies.repository.ts:26,28,52`).
+utilisé partout où du texte de l'utilisateur part dans une recherche (`companies.repository.ts:31,33,58`).
 
 ### `pingDatabase` : vérifier que la base répond
 
@@ -119,9 +135,11 @@ sert : 200 si la base répond, 503 sinon (R50, R51).
 
 `pnpm db:seed` lance `apps/api/prisma/seed.ts`, qui crée 8 entreprises bordelaises fictives.
 
-- Il passe par le **repository** (`seed.ts:72-73`), pas par du SQL : il bénéficie des mêmes fonctions que
-  l'API.
-- Il est **relançable** (R92) : une entreprise dont le nom existe déjà est sautée (`seed.ts:72`).
+- Il crée d'abord un **compte de démo**, `demo@example.com` / `demo-password` (R160, `seed.ts:74-80`), à qui
+  appartiennent les 8 entreprises.
+- Il passe par les **repositories** (`seed.ts:84-85`), pas par du SQL : il bénéficie des mêmes fonctions
+  que l'API.
+- Il est **relançable** (R92) : le compte et les entreprises qui existent déjà sont sautés (`seed.ts:75,84`).
 
 ## La base de test
 
@@ -131,7 +149,7 @@ Les tests ne touchent **jamais** ta base de développement (R7). Ils utilisent `
   des tests ;
 - `test/global-setup.ts:9` applique les migrations sur la base de test avant de commencer
   (`migrate deploy` : applique ce qui manque, sans poser de question) ;
-- `test/helpers.ts:10-17` vide les tables avant chaque test. Par sécurité, il **refuse** de tourner si le
+- `test/helpers.ts:12-22` vide les tables avant chaque test. Par sécurité, il **refuse** de tourner si le
   nom de la base ne finit pas par `_test` : une erreur de configuration ne peut pas effacer tes données.
 
 ## Voir la base
@@ -142,8 +160,34 @@ pnpm --filter api exec prisma studio
 
 ouvre une interface dans le navigateur pour regarder et modifier les tables.
 
-## Ce qui va changer avec l'authentification
+## Les tables de l'authentification
 
-Deux nouvelles tables (`users`, `refresh_tokens`) et une colonne `user_id` dans `companies`, qui pointera
-vers l'utilisateur propriétaire (une **clé étrangère**). L'index unique deviendra `(user_id, lower(name))` :
-le même nom reste possible chez deux utilisateurs différents. Voir le document 6.
+Depuis le 2026-11-18, il y a trois tables (`schema.prisma:24-73`) :
+
+```
+users                       refresh_tokens                 companies
+─────────────               ──────────────────             ─────────────
+id            ◄──────────── user_id                        id
+email (unique)        │     token_hash (unique)            user_id ──────► users.id
+name                  │     expires_at                     name, city…
+password_hash         │     created_at
+                      └──────────────────────────────────── (un utilisateur a plusieurs
+                                                             sessions et plusieurs entreprises)
+```
+
+- `users` (`schema.prisma:24-36`) : un compte. `email` a un index unique simple, car il est toujours enregistré
+  en minuscules (R121, R122). `password_hash` contient l'empreinte argon2, **jamais** le mot de passe.
+- `refresh_tokens` (`:40-52`) : une ligne par session ouverte (R114, R134). On n'y garde que l'empreinte
+  SHA-256 du jeton (64 caractères hexadécimaux, d'où `@db.Char(64)`).
+- `companies.user_id` (`:56`) : le propriétaire de l'entreprise (R150).
+
+`user_id` est une **clé étrangère** (_foreign key_) : la base vérifie qu'elle pointe vers un utilisateur qui
+existe vraiment. Dans Prisma, c'est la ligne `@relation(fields: [userId], references: [id])`.
+`onDelete: Cascade` veut dire que si un utilisateur est supprimé, ses sessions et ses entreprises le sont
+aussi, automatiquement.
+
+`@@index([userId])` crée un **index** simple, une sorte de sommaire qui permet à PostgreSQL de trouver
+vite les lignes d'un utilisateur sans lire toute la table. Comme chaque requête filtre sur `user_id`,
+c'est important.
+
+Le détail du fonctionnement (JWT, sessions, argon2) est dans le document 6.

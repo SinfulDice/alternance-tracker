@@ -19,8 +19,41 @@ enum CompanySize {
   GE //  5000 and more
 }
 
+// An account (SPEC R111). The email is stored trimmed and in lower case
+// (SPEC R121), so a plain unique index is enough to apply SPEC R122.
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(254)
+  name         String   @db.VarChar(100)
+  passwordHash String   @map("password_hash") // argon2id, never the password itself (SPEC R113)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  companies     Company[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+// One row per open session (SPEC R114, R134). Only the SHA-256 fingerprint of
+// the token is stored: the token itself only exists in the user's cookie.
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  userId    String   @map("user_id") @db.Uuid
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Deleting a user deletes their sessions too.
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
 model Company {
   id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid // owner (SPEC R150)
   name      String       @db.VarChar(200)
   sector    String?      @db.VarChar(100)
   city      String?      @db.VarChar(100)
@@ -30,8 +63,11 @@ model Company {
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
-  // A unique index on lower(name) is added by hand in the first migration
-  // (SPEC R66): Prisma cannot describe an index on an expression.
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // A unique index on (user_id, lower(name)) is written by hand in the
+  // migrations (SPEC R66, R153): Prisma cannot describe an index on an expression.
+  @@index([userId])
   @@index([city])
   @@map("companies")
 }

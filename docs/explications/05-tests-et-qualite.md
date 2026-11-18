@@ -52,7 +52,11 @@ Dans `src/modules/companies/companies.test.ts` :
 beforeAll(() => {
   app = buildApp();
 }); // une seule app pour tout le fichier
-beforeEach(resetDatabase); // table vide avant chaque test
+let me: TestUser;
+beforeEach(async () => {
+  await resetDatabase(); // tables vides avant chaque test
+  me = await registerUser(app); // et un utilisateur connecté tout neuf
+});
 afterAll(async () => {
   await app.close();
   await closeDatabase();
@@ -62,7 +66,15 @@ afterAll(async () => {
 Chaque test part donc d'une base **vide** : un test ne dépend jamais du précédent, et on peut les lancer
 dans n'importe quel ordre.
 
-`vitest.config.ts:23` : `fileParallelism: false` lance les fichiers **l'un après l'autre**. Tous partagent
+Les routes des entreprises sont protégées : chaque requête doit envoyer un jeton. Plutôt que de l'ajouter
+à la main 40 fois, le fichier définit une petite fonction `inject()` qui appelle `app.inject()` en ajoutant
+l'en-tête `Authorization` de `me`. Pour agir **comme un autre utilisateur** (tests d'isolation R150 à R153),
+on lui passe d'autres en-têtes.
+
+`registerUser(app)` (`test/helpers.ts:35-59`) crée un compte **par la vraie API** (`POST /auth/register`),
+avec un email unique à chaque appel, et renvoie le jeton, le cookie et l'en-tête prêt à l'emploi.
+
+`vitest.config.ts:28` : `fileParallelism: false` lance les fichiers **l'un après l'autre**. Tous partagent
 la même base : si deux fichiers tournaient en même temps, l'un viderait les tables de l'autre.
 
 ## Les autres fichiers de test
@@ -71,7 +83,9 @@ la même base : si deux fichiers tournaient en même temps, l'un viderait les ta
 | ----------------------------------------------- | ---------------------------------------------------------------------- |
 | `shared/config/env.test.ts`                     | R20 : une variable manquante ou fausse empêche le démarrage            |
 | `shared/http/http.test.ts`                      | format d'erreur, 404 sur une route inconnue, JSON mal formé, `/health` |
-| `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82)                                |
+| `shared/config/env.test.ts` (suite)             | R110 : `JWT_SECRET` obligatoire et assez long, durées des jetons       |
+| `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82) et l'isolation (R150 à R153)   |
+| `modules/identity/identity.test.ts`             | comptes, connexion, jetons, cookie, routes protégées, logs (R111-R144) |
 | `modules/companies/companies.presenter.test.ts` | R82 : le presenter ne laisse sortir aucun champ en trop                |
 
 ## ESLint : il vérifie aussi l'architecture
@@ -85,7 +99,9 @@ En plus des règles classiques (`:34-35`), elle **fait respecter l'architecture*
 - `eslint.config.mjs:12-15` : importer le client Prisma est **interdit** (R12)…
 - `:46-51` : …sauf dans les `*.repository.ts` ;
 - `:18-21` : importer le repository d'un **autre** module est interdit (R13) ;
-- `:53-61` : exceptions pour l'infrastructure (`shared/db`, `server.ts`, tests, seed).
+- `:53-63` : exceptions pour l'infrastructure (`shared/db`, `server.ts`, tests, seed). Les tests ont le
+  droit d'interroger la base directement, pour vérifier ce qui a **vraiment** été enregistré (par exemple
+  que le mot de passe est bien haché, R113).
 
 Si quelqu'un (toi, moi, ou une IA) écrit `import { prisma } from …` dans un service, `pnpm lint` échoue
 avec le message « Only \*.repository.ts files may use the Prisma client (SPEC R12) ». L'architecture n'est
@@ -96,7 +112,7 @@ pas qu'une bonne intention : elle est **vérifiée par une machine**.
 Prettier réécrit le code dans un style unique (guillemets, indentation, longueur des lignes). Fini les
 discussions de style : `pnpm format` reformate tout, `pnpm lint` vérifie que c'est fait.
 
-`eslint-config-prettier` (`eslint.config.mjs:75`) désactive les règles ESLint qui contrediraient
+`eslint-config-prettier` (`eslint.config.mjs:77`) désactive les règles ESLint qui contrediraient
 Prettier.
 
 ## TypeScript strict
@@ -105,13 +121,24 @@ Prettier.
 exemple d'utiliser une valeur qui peut être `null` sans l'avoir vérifiée :
 
 ```ts
-const company = await companiesRepository.findById(id); // Company | null
+const company = await companiesRepository.findById(userId, id); // Company | null
 company.name;                     // ❌ erreur : company est peut-être null
 if (!company) throw new NotFoundError(…);
 company.name;                     // ✅ ici TypeScript sait que ce n'est pas null
 ```
 
-C'est exactement ce que fait `companies.service.ts:27-31`.
+C'est exactement ce que fait `companies.service.ts:34-38`.
+
+## Vérifier que les tests savent échouer
+
+Un test qui passe ne prouve rien s'il passerait aussi avec un code faux. Pour l'auth, on a donc cassé le
+code **exprès**, puis remis en place :
+
+- `findById` sans le filtre `userId` → le test R152 échoue (on verrait l'entreprise d'un autre) ;
+- le hook `authenticate` retiré → tous les tests des routes protégées échouent.
+
+Les tests détectent bien ces failles. C'est une version manuelle de ce qu'on appelle le _mutation
+testing_.
 
 ## Avant de rendre la main
 

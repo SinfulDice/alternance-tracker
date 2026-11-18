@@ -1,7 +1,14 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, InjectOptions } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { closeDatabase, resetDatabase, UNKNOWN_ID } from '../../../test/helpers.js';
+import {
+  closeDatabase,
+  registerUser,
+  resetDatabase,
+  UNKNOWN_ID,
+  type TestUser,
+} from '../../../test/helpers.js';
 import { buildApp } from '../../app.js';
+import { prisma } from '../../shared/db/prisma.js';
 import { companyResponseSchema, type CompanyResponse } from './companies.schemas.js';
 
 /**
@@ -16,15 +23,28 @@ let app: FastifyInstance;
 beforeAll(() => {
   app = buildApp();
 });
-beforeEach(resetDatabase); // every test starts with an empty table
+// Every test starts with empty tables and one fresh logged-in user.
+let me: TestUser;
+beforeEach(async () => {
+  await resetDatabase();
+  me = await registerUser(app);
+});
 afterAll(async () => {
   await app.close();
   await closeDatabase();
 });
 
+/**
+ * `app.inject()` plus the access token of `me` (SPEC R140): the companies
+ * routes are protected. A test can pass other headers to act as someone else.
+ */
+function inject(options: InjectOptions) {
+  return app.inject({ ...options, headers: { ...me.authHeader, ...options.headers } });
+}
+
 /** Creates a company through the API and returns it. */
 async function createCompany(fields: Record<string, unknown> = {}): Promise<CompanyResponse> {
-  const response = await app.inject({
+  const response = await inject({
     method: 'POST',
     url: BASE,
     payload: { name: 'Acme', ...fields },
@@ -45,7 +65,7 @@ function expectValidationError(response: { statusCode: number; json: () => any }
 
 describe('POST /companies', () => {
   it('R70 R60: creates a company and returns 201 with the full company', async () => {
-    const response = await app.inject({
+    const response = await inject({
       method: 'POST',
       url: BASE,
       payload: {
@@ -89,7 +109,7 @@ describe('POST /companies', () => {
 
   it('R61 R32: rejects a missing, empty, blank or too long name', async () => {
     for (const payload of [{}, { name: '' }, { name: '   ' }, { name: 'x'.repeat(201) }]) {
-      const response = await app.inject({ method: 'POST', url: BASE, payload });
+      const response = await inject({ method: 'POST', url: BASE, payload });
       expectValidationError(response, 'name');
     }
   });
@@ -101,7 +121,7 @@ describe('POST /companies', () => {
 
   it('R63: rejects a website that is not an http(s) URL', async () => {
     for (const website of ['not a url', 'ftp://example.com', 'example.com']) {
-      const response = await app.inject({
+      const response = await inject({
         method: 'POST',
         url: BASE,
         payload: { name: 'Acme', website },
@@ -115,7 +135,7 @@ describe('POST /companies', () => {
       const company = await createCompany({ name: `Company ${size}`, size });
       expect(company.size).toBe(size);
     }
-    const response = await app.inject({
+    const response = await inject({
       method: 'POST',
       url: BASE,
       payload: { name: 'Acme', size: 'HUGE' },
@@ -131,7 +151,7 @@ describe('POST /companies', () => {
       notes: 'x'.repeat(5001),
     };
     for (const [field, value] of Object.entries(tooLong)) {
-      const response = await app.inject({
+      const response = await inject({
         method: 'POST',
         url: BASE,
         payload: { name: 'Acme', [field]: value },
@@ -142,7 +162,7 @@ describe('POST /companies', () => {
 
   it('R66 R31: rejects a name already used, ignoring letter case, with 409', async () => {
     await createCompany({ name: 'Acme' });
-    const response = await app.inject({ method: 'POST', url: BASE, payload: { name: 'aCME' } });
+    const response = await inject({ method: 'POST', url: BASE, payload: { name: 'aCME' } });
 
     expect(response.statusCode).toBe(409);
     expect(response.json().error.code).toBe('CONFLICT');
@@ -157,7 +177,7 @@ describe('POST /companies', () => {
 
   it('R67: rejects unknown fields and server-managed fields', async () => {
     for (const extra of [{ foo: 'bar' }, { id: UNKNOWN_ID }, { createdAt: '2020-01-01' }]) {
-      const response = await app.inject({
+      const response = await inject({
         method: 'POST',
         url: BASE,
         payload: { name: 'Acme', ...extra },
@@ -167,7 +187,7 @@ describe('POST /companies', () => {
   });
 
   it('R30: a request without a body gets the standard error format', async () => {
-    const response = await app.inject({ method: 'POST', url: BASE });
+    const response = await inject({ method: 'POST', url: BASE });
     expectValidationError(response);
   });
 });
@@ -188,15 +208,15 @@ describe('responses', () => {
   it('R82: every route returns exactly the R60 fields', async () => {
     const created = await createCompany({ city: 'Bordeaux' });
     const responses = [
-      await app.inject({ method: 'GET', url: `${BASE}/${created.id}` }),
-      await app.inject({ method: 'PATCH', url: `${BASE}/${created.id}`, payload: { notes: 'Hi' } }),
+      await inject({ method: 'GET', url: `${BASE}/${created.id}` }),
+      await inject({ method: 'PATCH', url: `${BASE}/${created.id}`, payload: { notes: 'Hi' } }),
     ];
 
     expect(Object.keys(created).sort()).toEqual(R60_FIELDS);
     for (const response of responses) {
       expect(Object.keys(response.json()).sort()).toEqual(R60_FIELDS);
     }
-    const list = await app.inject({ method: 'GET', url: BASE });
+    const list = await inject({ method: 'GET', url: BASE });
     expect(Object.keys(list.json().data[0]).sort()).toEqual(R60_FIELDS);
   });
 });
@@ -204,14 +224,14 @@ describe('responses', () => {
 describe('GET /companies/:id', () => {
   it('R71: returns 200 with the company', async () => {
     const created = await createCompany();
-    const response = await app.inject({ method: 'GET', url: `${BASE}/${created.id}` });
+    const response = await inject({ method: 'GET', url: `${BASE}/${created.id}` });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual(created);
   });
 
   it('R71 R31: returns 404 NOT_FOUND when it does not exist', async () => {
-    const response = await app.inject({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
+    const response = await inject({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
 
     expect(response.statusCode).toBe(404);
     expect(response.json().error.code).toBe('NOT_FOUND');
@@ -219,7 +239,7 @@ describe('GET /companies/:id', () => {
 
   it('R72: an id that is not a uuid gets 400 on every :id route', async () => {
     for (const method of ['GET', 'PATCH', 'DELETE'] as const) {
-      const response = await app.inject({
+      const response = await inject({
         method,
         url: `${BASE}/not-a-uuid`,
         payload: method === 'PATCH' ? { name: 'New' } : undefined,
@@ -232,7 +252,7 @@ describe('GET /companies/:id', () => {
 describe('PATCH /companies/:id', () => {
   it('R73: changes only the fields sent and refreshes updatedAt', async () => {
     const created = await createCompany({ name: 'Acme', city: 'Bordeaux', sector: 'Retail' });
-    const response = await app.inject({
+    const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${created.id}`,
       payload: { city: 'Mérignac' },
@@ -253,7 +273,7 @@ describe('PATCH /companies/:id', () => {
   });
 
   it('R73: returns 404 when it does not exist', async () => {
-    const response = await app.inject({
+    const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${UNKNOWN_ID}`,
       payload: { city: 'Pessac' },
@@ -263,7 +283,7 @@ describe('PATCH /companies/:id', () => {
 
   it('R74: rejects an empty body', async () => {
     const created = await createCompany();
-    const response = await app.inject({
+    const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${created.id}`,
       payload: {},
@@ -273,7 +293,7 @@ describe('PATCH /companies/:id', () => {
 
   it('R75: null clears an optional field', async () => {
     const created = await createCompany({ city: 'Bordeaux', size: 'PME' });
-    const response = await app.inject({
+    const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${created.id}`,
       payload: { city: null, size: null },
@@ -286,7 +306,7 @@ describe('PATCH /companies/:id', () => {
   it('R61: the name cannot be cleared or emptied', async () => {
     const created = await createCompany();
     for (const name of [null, '', '  ']) {
-      const response = await app.inject({
+      const response = await inject({
         method: 'PATCH',
         url: `${BASE}/${created.id}`,
         payload: { name },
@@ -298,7 +318,7 @@ describe('PATCH /companies/:id', () => {
   it('R66: rejects renaming to the name of another company with 409', async () => {
     await createCompany({ name: 'Acme' });
     const other = await createCompany({ name: 'Globex' });
-    const response = await app.inject({
+    const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${other.id}`,
       payload: { name: 'ACME' },
@@ -310,7 +330,7 @@ describe('PATCH /companies/:id', () => {
 
   it('R66: a company can keep or re-case its own name', async () => {
     const created = await createCompany({ name: 'Acme' });
-    const response = await app.inject({
+    const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${created.id}`,
       payload: { name: 'ACME' },
@@ -323,7 +343,7 @@ describe('PATCH /companies/:id', () => {
   it('R67: rejects unknown fields and server-managed fields', async () => {
     const created = await createCompany();
     for (const payload of [{ foo: 'bar' }, { id: UNKNOWN_ID }, { updatedAt: '2020-01-01' }]) {
-      const response = await app.inject({
+      const response = await inject({
         method: 'PATCH',
         url: `${BASE}/${created.id}`,
         payload,
@@ -336,17 +356,17 @@ describe('PATCH /companies/:id', () => {
 describe('DELETE /companies/:id', () => {
   it('R76: deletes for good and returns 204 with no body', async () => {
     const created = await createCompany();
-    const response = await app.inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
+    const response = await inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
 
     expect(response.statusCode).toBe(204);
     expect(response.body).toBe('');
 
-    const after = await app.inject({ method: 'GET', url: `${BASE}/${created.id}` });
+    const after = await inject({ method: 'GET', url: `${BASE}/${created.id}` });
     expect(after.statusCode).toBe(404);
   });
 
   it('R76: returns 404 when it does not exist', async () => {
-    const response = await app.inject({ method: 'DELETE', url: `${BASE}/${UNKNOWN_ID}` });
+    const response = await inject({ method: 'DELETE', url: `${BASE}/${UNKNOWN_ID}` });
     expect(response.statusCode).toBe(404);
   });
 });
@@ -363,7 +383,7 @@ describe('GET /companies', () => {
     response.json().data.map((company: CompanyResponse) => company.name);
 
   it('R77 R40: returns an empty page when there is no company', async () => {
-    const response = await app.inject({ method: 'GET', url: BASE });
+    const response = await inject({ method: 'GET', url: BASE });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ data: [], meta: { page: 1, limit: 20, total: 0 } });
@@ -371,7 +391,7 @@ describe('GET /companies', () => {
 
   it('R41: defaults to page 1 with 20 items', async () => {
     await createMany(21);
-    const response = await app.inject({ method: 'GET', url: BASE });
+    const response = await inject({ method: 'GET', url: BASE });
 
     expect(response.json().data).toHaveLength(20);
     expect(response.json().meta).toEqual({ page: 1, limit: 20, total: 21 });
@@ -379,14 +399,14 @@ describe('GET /companies', () => {
 
   it('R40: page and limit select the right slice', async () => {
     await createMany(5);
-    const response = await app.inject({ method: 'GET', url: `${BASE}?page=2&limit=2` });
+    const response = await inject({ method: 'GET', url: `${BASE}?page=2&limit=2` });
 
     expect(names(response)).toEqual(['Company 03', 'Company 04']);
     expect(response.json().meta).toEqual({ page: 2, limit: 2, total: 5 });
   });
 
   it('R41: accepts limit=100', async () => {
-    const response = await app.inject({ method: 'GET', url: `${BASE}?limit=100` });
+    const response = await inject({ method: 'GET', url: `${BASE}?limit=100` });
     expect(response.statusCode).toBe(200);
     expect(response.json().meta.limit).toBe(100);
   });
@@ -402,14 +422,14 @@ describe('GET /companies', () => {
       'limit=x',
     ];
     for (const query of invalid) {
-      const response = await app.inject({ method: 'GET', url: `${BASE}?${query}` });
+      const response = await inject({ method: 'GET', url: `${BASE}?${query}` });
       expectValidationError(response, query.split('=')[0]);
     }
   });
 
   it('R43: a page after the last one is empty but keeps the real total', async () => {
     await createMany(3);
-    const response = await app.inject({ method: 'GET', url: `${BASE}?page=9&limit=2` });
+    const response = await inject({ method: 'GET', url: `${BASE}?page=9&limit=2` });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ data: [], meta: { page: 9, limit: 2, total: 3 } });
@@ -419,7 +439,7 @@ describe('GET /companies', () => {
     for (const name of ['Médoc Data', 'Aquitaine Soft', 'Zeste Studio']) {
       await createCompany({ name });
     }
-    const response = await app.inject({ method: 'GET', url: BASE });
+    const response = await inject({ method: 'GET', url: BASE });
 
     expect(names(response)).toEqual(['Aquitaine Soft', 'Médoc Data', 'Zeste Studio']);
   });
@@ -429,7 +449,7 @@ describe('GET /companies', () => {
     await createCompany({ name: 'B', city: 'Bordeaux-Lac' });
     await createCompany({ name: 'C', city: 'Pessac' });
     await createCompany({ name: 'D' });
-    const response = await app.inject({ method: 'GET', url: `${BASE}?city=bordeaux` });
+    const response = await inject({ method: 'GET', url: `${BASE}?city=bordeaux` });
 
     expect(names(response)).toEqual(['A']);
     expect(response.json().meta.total).toBe(1);
@@ -438,7 +458,7 @@ describe('GET /companies', () => {
   it('R79: ?city= treats _ as a plain character', async () => {
     await createCompany({ name: 'A', city: 'Le_Bouscat' });
     await createCompany({ name: 'B', city: 'Le Bouscat' });
-    const response = await app.inject({ method: 'GET', url: `${BASE}?city=le_bouscat` });
+    const response = await inject({ method: 'GET', url: `${BASE}?city=le_bouscat` });
 
     expect(names(response)).toEqual(['A']);
   });
@@ -447,7 +467,7 @@ describe('GET /companies', () => {
     await createCompany({ name: 'Garonne Digital' });
     await createCompany({ name: 'Digital Chartrons' });
     await createCompany({ name: 'Pessac Robotics' });
-    const response = await app.inject({ method: 'GET', url: `${BASE}?q=DIGI` });
+    const response = await inject({ method: 'GET', url: `${BASE}?q=DIGI` });
 
     expect(names(response)).toEqual(['Digital Chartrons', 'Garonne Digital']);
   });
@@ -455,7 +475,7 @@ describe('GET /companies', () => {
   it('R80: ?q= treats % and _ as plain characters, not wildcards', async () => {
     await createCompany({ name: 'Acme' });
     await createCompany({ name: '100% Web' });
-    const response = await app.inject({
+    const response = await inject({
       method: 'GET',
       url: `${BASE}?q=${encodeURIComponent('%')}`,
     });
@@ -467,12 +487,107 @@ describe('GET /companies', () => {
     await createCompany({ name: 'Garonne Digital', city: 'Bordeaux' });
     await createCompany({ name: 'Garonne Conseil', city: 'Bordeaux' });
     await createCompany({ name: 'Digital Pessac', city: 'Pessac' });
-    const response = await app.inject({
+    const response = await inject({
       method: 'GET',
       url: `${BASE}?city=Bordeaux&q=digital&limit=1`,
     });
 
     expect(names(response)).toEqual(['Garonne Digital']);
     expect(response.json().meta).toEqual({ page: 1, limit: 1, total: 1 });
+  });
+});
+
+describe('isolation between users', () => {
+  /** A second user, and a helper to send requests as them. */
+  async function otherUser() {
+    const other = await registerUser(app);
+    return (options: InjectOptions) => inject({ ...options, headers: other.authHeader });
+  }
+
+  it('R150: the owner is set by the server; the client cannot send a userId, which is never returned', async () => {
+    const created = await createCompany({ name: 'Mine' });
+    expect(created).not.toHaveProperty('userId');
+    const stored = await prisma.company.findUniqueOrThrow({ where: { id: created.id } });
+    expect(stored.userId).toBe(me.user.id);
+
+    const response = await inject({
+      method: 'POST',
+      url: BASE,
+      payload: { name: 'Hijack', userId: me.user.id },
+    });
+    expectValidationError(response, '');
+  });
+
+  it("R151: the list only shows the user's own companies, and total only counts them", async () => {
+    await createCompany({ name: 'Mine A' });
+    await createCompany({ name: 'Mine B' });
+    const asOther = await otherUser();
+    await asOther({ method: 'POST', url: BASE, payload: { name: 'Theirs' } });
+
+    const mine = (await inject({ method: 'GET', url: BASE })).json();
+    const theirs = (await asOther({ method: 'GET', url: BASE })).json();
+
+    expect(mine.data.map((c: CompanyResponse) => c.name)).toEqual(['Mine A', 'Mine B']);
+    expect(mine.meta.total).toBe(2);
+    expect(theirs.data.map((c: CompanyResponse) => c.name)).toEqual(['Theirs']);
+    expect(theirs.meta.total).toBe(1);
+  });
+
+  it("R152: GET, PATCH and DELETE on another user's company get 404, and nothing changes", async () => {
+    const created = await createCompany({ name: 'Mine', city: 'Bordeaux' });
+    const asOther = await otherUser();
+    const url = `${BASE}/${created.id}`;
+
+    const responses = [
+      await asOther({ method: 'GET', url }),
+      await asOther({ method: 'PATCH', url, payload: { city: 'Paris' } }),
+      await asOther({ method: 'DELETE', url }),
+    ];
+    for (const response of responses) {
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({
+        error: { code: 'NOT_FOUND', message: `Company ${created.id} not found` },
+      });
+    }
+
+    // Exactly the same answer as for an id that does not exist at all.
+    const missing = await asOther({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
+    expect(missing.json().error.code).toBe('NOT_FOUND');
+
+    const after = await inject({ method: 'GET', url });
+    expect(after.statusCode).toBe(200);
+    expect(after.json().city).toBe('Bordeaux');
+  });
+
+  it('R153 R66: the same name is allowed for two users, but not twice for one user', async () => {
+    await createCompany({ name: 'Acme' });
+    const asOther = await otherUser();
+
+    const theirAcme = await asOther({ method: 'POST', url: BASE, payload: { name: 'ACME' } });
+    expect(theirAcme.statusCode).toBe(201);
+
+    const theirDuplicate = await asOther({ method: 'POST', url: BASE, payload: { name: 'acme' } });
+    expect(theirDuplicate.statusCode).toBe(409);
+  });
+
+  it("R153: renaming to the name of another user's company is allowed", async () => {
+    const asOther = await otherUser();
+    await asOther({ method: 'POST', url: BASE, payload: { name: 'Acme' } });
+    const mine = await createCompany({ name: 'Mine' });
+
+    const response = await inject({
+      method: 'PATCH',
+      url: `${BASE}/${mine.id}`,
+      payload: { name: 'acme' },
+    });
+    expect(response.statusCode).toBe(200);
+  });
+
+  it('R153: the database index also refuses a duplicate name for the same user', async () => {
+    await createCompany({ name: 'Acme' });
+    // Bypasses the service check, as two simultaneous requests would.
+    await expect(
+      prisma.company.create({ data: { name: 'ACME', userId: me.user.id } }),
+    ).rejects.toThrow();
   });
 });

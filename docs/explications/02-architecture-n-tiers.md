@@ -64,16 +64,18 @@ app.post('/', { preValidation: validate({ body: createCompanySchema }) }, contro
 
 ```ts
 export async function create(request, reply) {
-  const company = await companiesService.createCompany(request.body);
+  const company = await companiesService.createCompany(currentUserId(request), request.body);
   return reply.status(201).send(toCompanyResponse(company));
 }
 ```
 
-(`companies.controller.ts:35-41`). Trois étapes : lire la requête, appeler le service, répondre.
+(`companies.controller.ts:37-43`). Trois étapes : lire la requête, appeler le service, répondre.
+`currentUserId(request)` (`shared/http/auth.ts:51`) donne l'id de l'utilisateur connecté, lu dans son
+jeton JWT : le controller le passe au service, qui le passe au repository (voir le document 6).
 Il n'y a **aucun `if` métier** (R14). Si le nom est déjà pris, c'est le service qui lance l'erreur,
 et le controller ne s'en occupe pas.
 
-Quand une fonction **renvoie** une valeur (`:21-26`), Fastify l'envoie avec le statut 200 par défaut.
+Quand une fonction **renvoie** une valeur (`:23-28`), Fastify l'envoie avec le statut 200 par défaut.
 `reply.status(...)` sert seulement quand on veut un autre statut (201 « créé », 204 « vide »).
 
 ### `companies.service.ts` : les règles métier
@@ -81,17 +83,20 @@ Quand une fonction **renvoie** une valeur (`:21-26`), Fastify l'envoie avec le s
 Le service reçoit des données simples, applique les règles, et renvoie des données simples. Il ne connaît
 **ni `request` ni `reply`** : on pourrait l'appeler depuis un script ou une tâche planifiée.
 
-- `companies.service.ts:26-32` : `getCompany` lance une `NotFoundError` si l'entreprise n'existe pas.
-- `:39-45` : `updateCompany` vérifie d'abord que l'entreprise existe (en réutilisant `getCompany`), puis
+- `companies.service.ts:33-40` : `getCompany` lance une `NotFoundError` si l'entreprise n'existe pas,
+  **ou si elle appartient à un autre utilisateur** : même réponse, pour ne rien révéler (R152).
+- `:47-57` : `updateCompany` vérifie d'abord que l'entreprise existe (en réutilisant `getCompany`), puis
   que le nouveau nom est libre.
-- `:60-65` : `assertNameIsFree` applique la règle R66 (pas deux fois le même nom). Le paramètre `exceptId`
+- `:72-77` : `assertNameIsFree` applique la règle R66 (pas deux fois le même nom **chez un même
+  utilisateur**, R153). Le paramètre `exceptId`
   permet à une entreprise de garder son propre nom quand on la modifie.
 
 ### `companies.repository.ts` : le seul qui parle à la base
 
-- `companies.repository.ts:45-47` : `findById` → `prisma.company.findUnique({ where: { id } })`.
-- `:17-43` : `findMany` construit le filtre, puis lance **deux requêtes dans une transaction**
-  (`$transaction`, `:32`) : la page demandée et le nombre total. La transaction garantit que les deux
+- `companies.repository.ts:51-53` : `findById` → `prisma.company.findFirst({ where: { id, userId } })`.
+  Le filtre `userId` fait qu'un utilisateur ne peut même pas _trouver_ l'entreprise d'un autre.
+- `:20-48` : `findMany` construit le filtre (dont `userId`, `:29`), puis lance **deux requêtes dans une transaction**
+  (`$transaction`, `:37`) : la page demandée et le nombre total. La transaction garantit que les deux
   résultats décrivent la base au même moment.
 - Pas de règle métier ici : seulement « lis ceci », « écris cela ».
 

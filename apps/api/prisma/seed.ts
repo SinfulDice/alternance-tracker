@@ -1,12 +1,16 @@
 import * as companiesRepository from '../src/modules/companies/companies.repository.js';
 import type { CreateCompanyInput } from '../src/modules/companies/companies.schemas.js';
+import * as identityRepository from '../src/modules/identity/identity.repository.js';
+import { hashPassword } from '../src/modules/identity/identity.service.js';
 import { disconnectDatabase } from '../src/shared/db/prisma.js';
 
 /**
  * Sample data for development: `pnpm db:seed`.
- * All these companies are fictional. Running the seed twice creates no
- * duplicate: a company whose name already exists is skipped (SPEC R92).
+ * Creates a demo account (SPEC R160) that owns fictional companies.
+ * Running the seed twice creates no duplicate: what already exists is skipped (SPEC R92).
  */
+const DEMO_USER = { email: 'demo@example.com', name: 'Demo', password: 'demo-password' };
+
 const companies: CreateCompanyInput[] = [
   {
     name: 'Garonne Digital',
@@ -67,12 +71,23 @@ const companies: CreateCompanyInput[] = [
   },
 ];
 
+const user =
+  (await identityRepository.findUserByEmail(DEMO_USER.email)) ??
+  (await identityRepository.createUser({
+    email: DEMO_USER.email,
+    name: DEMO_USER.name,
+    passwordHash: await hashPassword(DEMO_USER.password),
+  }));
+
 let created = 0;
 for (const company of companies) {
-  if (await companiesRepository.findByName(company.name)) continue;
-  await companiesRepository.create(company);
+  if (await companiesRepository.findByName(user.id, company.name)) continue;
+  await companiesRepository.create(user.id, company);
   created++;
 }
 
-console.log(`Seed done: ${created} created, ${companies.length - created} already there.`);
+console.log(
+  `Seed done for ${DEMO_USER.email} (password: ${DEMO_USER.password}): ` +
+    `${created} companies created, ${companies.length - created} already there.`,
+);
 await disconnectDatabase();

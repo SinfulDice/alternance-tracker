@@ -18,7 +18,12 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     globalSetup: ['test/global-setup.ts'],
-    env: { NODE_ENV: 'test', DATABASE_URL: testDatabaseUrl },
+    env: {
+      NODE_ENV: 'test',
+      DATABASE_URL: testDatabaseUrl,
+      // A fixed, public secret: test tokens are worthless outside the tests.
+      JWT_SECRET: 'test-only-secret-not-used-anywhere-else-0123456789',
+    },
     // All test files share one database, so they must run one after the other.
     fileParallelism: false,
   },

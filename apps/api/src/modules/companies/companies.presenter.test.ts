@@ -9,6 +9,7 @@ import { toCompanyListResponse, toCompanyResponse } from './companies.presenter.
 
 const company: Company = {
   id: '3f6c1a8e-2b4d-4c1e-9a7f-1d2e3f4a5b6c',
+  userId: '9b1e2c3d-4f5a-4b6c-8d7e-0f1a2b3c4d5e',
   name: 'Garonne Digital',
   sector: 'Web agency',
   city: 'Bordeaux',
@@ -46,9 +47,9 @@ describe('companies presenter', () => {
     });
   });
 
-  it('R82: a column added later in the database never leaks into the response', () => {
-    // Simulates the future: the table gained columns the API must not show.
-    const withHiddenColumns = { ...company, userId: 'u-1', internalScore: 42 } as Company;
+  it('R82 R150: the owner (userId) and any column added later never leak into the response', () => {
+    // Simulates the future: the table gained another column the API must not show.
+    const withHiddenColumns = { ...company, internalScore: 42 } as Company;
 
     const response = toCompanyResponse(withHiddenColumns);
 
@@ -58,7 +59,7 @@ describe('companies presenter', () => {
 
   it('R82 R40: a list keeps its meta and presents every item', () => {
     const list = toCompanyListResponse({
-      data: [{ ...company, userId: 'u-1' } as Company],
+      data: [company],
       meta: { page: 1, limit: 20, total: 1 },
     });
 

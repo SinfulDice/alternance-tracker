@@ -13,6 +13,15 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string({ error: 'is required' })
     .regex(/^postgres(ql)?:\/\//, 'must start with postgresql://'),
+  // Signs the access tokens (SPEC R110, R130). Anyone who knows it can forge
+  // tokens for any user, hence no default value and a minimum length.
+  JWT_SECRET: z.string({ error: 'is required' }).min(32, 'must be at least 32 characters long'),
+  // Access token lifetime, in the format of @fastify/jwt: "15m", "1h", "30s"...
+  JWT_ACCESS_TTL: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'must look like 15m, 1h or 30s')
+    .default('15m'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(7),
 });
 
 export type Config = z.infer<typeof envSchema>;

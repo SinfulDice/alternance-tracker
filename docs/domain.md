@@ -1,13 +1,13 @@
 # Le domaine
 
 Ce document décrit **ce que le produit manipule** : les entités, leurs liens, et les règles d'avancement
-d'une candidature. C'est de la documentation : seule l'entité `Company` existe dans le code aujourd'hui.
+d'une candidature. C'est de la documentation : seules les entités `User` et `Company` existent dans le code aujourd'hui.
 
 ## Les entités
 
 | Entité          | Module         | En une phrase                                              | Existe ?  |
 | --------------- | -------------- | ---------------------------------------------------------- | --------- |
-| `User`          | `identity`     | La personne qui cherche une alternance                     | plus tard |
+| `User`          | `identity`     | La personne qui cherche une alternance                     | **oui**   |
 | `Company`       | `companies`    | Une entreprise ciblée                                      | **oui**   |
 | `Contact`       | `companies`    | Une personne dans une entreprise (RH, tuteur, développeur) | plus tard |
 | `JobOffer`      | `offers`       | Une annonce d'alternance repérée                           | plus tard |

@@ -26,6 +26,12 @@ export class ValidationError extends AppError {
   readonly code = 'VALIDATION_ERROR';
 }
 
+/** Not logged in, or the proof of identity is missing, wrong or expired (SPEC R124, R132, R141). */
+export class UnauthorizedError extends AppError {
+  readonly statusCode = 401;
+  readonly code = 'UNAUTHORIZED';
+}
+
 export class NotFoundError extends AppError {
   readonly statusCode = 404;
   readonly code = 'NOT_FOUND';
