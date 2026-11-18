@@ -7,6 +7,10 @@ const PRISMA_CLIENT_MESSAGE =
   'Only *.repository.ts files may use the Prisma client (SPEC R12). Call a service or a repository instead.';
 const FOREIGN_REPOSITORY_MESSAGE =
   "Never import another module's repository (SPEC R13). Import its service instead.";
+const ERRORS_MESSAGE =
+  'Only *.service.ts files throw API errors (SPEC R38). Let the service decide and throw.';
+const RESPONSES_MESSAGE =
+  'Only *.controller.ts files send success responses (SPEC R37). Return plain data instead.';
 
 // R12: the `prisma` client object must not be imported...
 const noPrismaClient = {
@@ -19,6 +23,21 @@ const noForeignRepository = {
   group: ['../**/*.repository.js', '../**/*.repository'],
   message: FOREIGN_REPOSITORY_MESSAGE,
 };
+// R38: the error classes of shared/http/errors.ts are only thrown by services.
+// Importing only a TYPE from it is fine: a type cannot throw anything.
+const noErrors = {
+  regex: '(^|/)http/errors\\.js$|^\\./errors\\.js$',
+  allowTypeImports: true,
+  message: ERRORS_MESSAGE,
+};
+// R37: success responses are only built by controllers.
+const noResponses = {
+  regex: '(^|/)responses\\.js$',
+  message: RESPONSES_MESSAGE,
+};
+
+/** Builds the rule: forbids the given import patterns. */
+const forbid = (...patterns) => ({ 'no-restricted-imports': ['error', { patterns }] });
 
 export default tseslint.config(
   {
@@ -35,19 +54,33 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
 
   // --- API (Node.js) ---
+  // ESLint applies every block whose `files` match, the later ones winning:
+  // each layer gets the list of what it must NOT import.
   {
     files: ['apps/api/**/*.ts'],
     languageOptions: { globals: globals.node },
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [noPrismaClient, noForeignRepository] }],
-    },
+    rules: forbid(noPrismaClient, noForeignRepository, noErrors, noResponses),
   },
   {
     // Repositories are the one place allowed to use the Prisma client.
     files: ['apps/api/src/**/*.repository.ts'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: [noForeignRepository] }],
-    },
+    rules: forbid(noForeignRepository, noErrors, noResponses),
+  },
+  {
+    // Services, and the two places that build errors for them, throw the errors (SPEC R38):
+    // - parse-input.ts: the validation helper the services call;
+    // - error-handler.ts: recognises our errors, and handles what no service sees (R33-R35).
+    files: [
+      'apps/api/src/**/*.service.ts',
+      'apps/api/src/shared/validation/parse-input.ts',
+      'apps/api/src/shared/http/error-handler.ts',
+    ],
+    rules: forbid(noPrismaClient, noForeignRepository, noResponses),
+  },
+  {
+    // Controllers send the successes (SPEC R37).
+    files: ['apps/api/src/**/*.controller.ts', 'apps/api/src/shared/http/responses.ts'],
+    rules: forbid(noPrismaClient, noForeignRepository, noErrors),
   },
   {
     // Infrastructure and tooling: database setup, server shutdown, tests, seed.

@@ -34,10 +34,10 @@ const response = await app.inject({
   payload: { name: 'Acme' },
 });
 expect(response.statusCode).toBe(201);
-expect(response.json().name).toBe('Acme');
+expect(response.json().data.name).toBe('Acme'); // { code: 201, data: { … } }
 ```
 
-La requête traverse **toutes** les couches : routes, validation, controller, service, repository,
+La requête traverse **toutes** les couches : routes, controller, service (et sa validation), repository,
 **vraie base** de test. Ce sont des tests d'**intégration**.
 
 **Pourquoi pas de « mocks »** (de faux repositories qui imitent la base) ? Un mock vérifie que ton code
@@ -79,29 +79,49 @@ la même base : si deux fichiers tournaient en même temps, l'un viderait les ta
 
 ## Les autres fichiers de test
 
-| Fichier                                         | Ce qu'il vérifie                                                       |
-| ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `shared/config/env.test.ts`                     | R20 : une variable manquante ou fausse empêche le démarrage            |
-| `shared/http/http.test.ts`                      | format d'erreur, 404 sur une route inconnue, JSON mal formé, `/health` |
-| `shared/config/env.test.ts` (suite)             | R110 : `JWT_SECRET` obligatoire et assez long, durées des jetons       |
-| `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82) et l'isolation (R150 à R153)   |
-| `modules/identity/identity.test.ts`             | comptes, connexion, jetons, cookie, routes protégées, logs (R111-R144) |
-| `modules/companies/companies.presenter.test.ts` | R82 : le presenter ne laisse sortir aucun champ en trop                |
+| Fichier                                         | Ce qu'il vérifie                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `shared/config/env.test.ts`                     | R20 : une variable manquante ou fausse empêche le démarrage                 |
+| `shared/http/http.test.ts`                      | format d'erreur, 404 sur une route inconnue, JSON mal formé, `/health`, R31 |
+| `shared/validation/parse-input.test.ts`         | R32 : la forme de `fields` (champ imbriqué, champ inconnu, sans champ)      |
+| `shared/lint-rules.test.ts`                     | R12, R13, R37, R38 : ESLint refuse bien les imports interdits               |
+| `shared/config/env.test.ts` (suite)             | R110 : `JWT_SECRET` obligatoire et assez long, durées des jetons            |
+| `modules/companies/companies.test.ts`           | toutes les règles du module (R60 à R82) et l'isolation (R150 à R153)        |
+| `modules/identity/identity.test.ts`             | comptes, connexion, jetons, cookie, routes protégées, logs (R111-R144)      |
+| `modules/companies/companies.presenter.test.ts` | R82 : le presenter ne laisse sortir aucun champ en trop                     |
 
 ## ESLint : il vérifie aussi l'architecture
 
 ESLint lit le code sans l'exécuter et signale les problèmes. La config est à la racine,
 `eslint.config.mjs`.
 
-En plus des règles classiques (`:34-35`), elle **fait respecter l'architecture** avec
-`no-restricted-imports` :
+En plus des règles classiques (`:53-54`), elle **fait respecter l'architecture** avec
+`no-restricted-imports`. Chaque type d'import interdit est décrit une fois (`:16-37`) :
 
-- `eslint.config.mjs:12-15` : importer le client Prisma est **interdit** (R12)…
-- `:46-51` : …sauf dans les `*.repository.ts` ;
-- `:18-21` : importer le repository d'un **autre** module est interdit (R13) ;
-- `:53-63` : exceptions pour l'infrastructure (`shared/db`, `server.ts`, tests, seed). Les tests ont le
-  droit d'interroger la base directement, pour vérifier ce qui a **vraiment** été enregistré (par exemple
-  que le mot de passe est bien haché, R113).
+- `noPrismaClient` : le client Prisma (R12) ;
+- `noForeignRepository` : le repository d'un **autre** module (R13) ;
+- `noErrors` : les classes d'erreur de `shared/http/errors.ts` (R38). `allowTypeImports: true` laisse
+  passer `import type`, car un type ne peut rien lancer ;
+- `noResponses` : les fonctions de succès de `shared/http/responses.ts` (R37).
+
+`forbid(...)` (`:40`) fabrique la règle à partir d'une liste. Puis chaque **couche** reçoit la liste de ce
+qu'elle n'a **pas** le droit d'importer. ESLint applique tous les blocs dont les `files` correspondent, et le
+dernier gagne :
+
+| Bloc  | Fichiers                                               | Interdit                                     |
+| ----- | ------------------------------------------------------ | -------------------------------------------- |
+| `:59` | tout le code de l'API                                  | Prisma, repository étranger, erreurs, succès |
+| `:64` | `*.repository.ts`                                      | repository étranger, erreurs, succès         |
+| `:69` | `*.service.ts`, `parse-input.ts`, `error-handler.ts`   | Prisma, repository étranger, succès          |
+| `:80` | `*.controller.ts`, `responses.ts`                      | Prisma, repository étranger, erreurs         |
+| `:85` | infrastructure (`shared/db`, `server.ts`, tests, seed) | rien                                         |
+
+Les tests ont le droit d'interroger la base directement, pour vérifier ce qui a **vraiment** été
+enregistré (par exemple que le mot de passe est bien haché, R113).
+
+Ces règles sont elles-mêmes testées (`shared/lint-rules.test.ts`) : le test donne à ESLint de petits
+morceaux de code **comme s'ils étaient** dans tel fichier (`lintText` avec un `filePath`), sans rien écrire
+sur le disque, et vérifie qu'il refuse ce qu'il doit refuser.
 
 Si quelqu'un (toi, moi, ou une IA) écrit `import { prisma } from …` dans un service, `pnpm lint` échoue
 avec le message « Only \*.repository.ts files may use the Prisma client (SPEC R12) ». L'architecture n'est
@@ -112,7 +132,7 @@ pas qu'une bonne intention : elle est **vérifiée par une machine**.
 Prettier réécrit le code dans un style unique (guillemets, indentation, longueur des lignes). Fini les
 discussions de style : `pnpm format` reformate tout, `pnpm lint` vérifie que c'est fait.
 
-`eslint-config-prettier` (`eslint.config.mjs:77`) désactive les règles ESLint qui contrediraient
+`eslint-config-prettier` (`eslint.config.mjs:110`) désactive les règles ESLint qui contrediraient
 Prettier.
 
 ## TypeScript strict
@@ -123,11 +143,11 @@ exemple d'utiliser une valeur qui peut être `null` sans l'avoir vérifiée :
 ```ts
 const company = await companiesRepository.findById(userId, id); // Company | null
 company.name;                     // ❌ erreur : company est peut-être null
-if (!company) throw new NotFoundError(…);
+if (!company) throw new NotFoundError('COMPANY_NOT_FOUND', …);
 company.name;                     // ✅ ici TypeScript sait que ce n'est pas null
 ```
 
-C'est exactement ce que fait `companies.service.ts:34-38`.
+C'est exactement ce que fait `companies.service.ts:80-84`.
 
 ## Vérifier que les tests savent échouer
 
@@ -136,6 +156,11 @@ code **exprès**, puis remis en place :
 
 - `findById` sans le filtre `userId` → le test R152 échoue (on verrait l'entreprise d'un autre) ;
 - le hook `authenticate` retiré → tous les tests des routes protégées échouent.
+
+Même chose pour R39 (doublons simultanés) : sans la ligne `if (user === DUPLICATE_EMAIL) throw …`, le test
+des inscriptions simultanées échoue. Pour les entreprises, 5 requêtes simultanées ne suffisaient pas à
+provoquer la course (le test passait même avec le code cassé, donc il ne prouvait rien) : avec 20, il
+échoue à chaque fois sans la protection. D'où le `count = 20` dans le test.
 
 Les tests détectent bien ces failles. C'est une version manuelle de ce qu'on appelle le _mutation
 testing_.

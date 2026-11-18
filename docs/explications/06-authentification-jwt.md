@@ -66,21 +66,22 @@ courte.
 
 ```
 1. POST /auth/register  ou  POST /auth/login   { email, password }
-     ← 201/200 { user, accessToken }   + cookie refresh_token
+     ← 201/200 { code, data: { user, accessToken } }   + cookie refresh_token
 
 2. GET /api/v1/companies
      Authorization: Bearer <accessToken>
      ← 200 (seulement MES entreprises)
 
 3. … 15 minutes plus tard, le même appel …
-     ← 401 UNAUTHORIZED   (jeton expiré)
+     ← 401 { …, errCode: INVALID_ACCESS_TOKEN }   (jeton expiré)
 
 4. POST /auth/refresh    (le navigateur envoie le cookie tout seul)
-     ← 200 { accessToken }  + NOUVEAU cookie ; l'ancien refresh token est supprimé
+     ← 200 { code, data: { accessToken } }  + NOUVEAU cookie ; l'ancien est supprimé
 
 5. on refait l'appel de l'étape 2 avec le nouveau jeton → 200
 
-6. POST /auth/logout  → le refresh token est supprimé en base, le cookie effacé → 204
+6. POST /auth/logout  → le refresh token est supprimé en base, le cookie effacé
+     ← 200 { code: 200, data: null }
 ```
 
 Pour essayer avec `curl` (`-c` enregistre les cookies dans un fichier, `-b` les renvoie) :
@@ -108,17 +109,35 @@ curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/ref
 
 ### Le branchement : `shared/http/auth.ts`
 
-- `auth.ts:13-18` : **declaration merging**. On _ajoute_ nos types à ceux de `@fastify/jwt`, pour que
+- `auth.ts:12-17` : **declaration merging**. On _ajoute_ nos types à ceux de `@fastify/jwt`, pour que
   TypeScript sache qu'un jeton contient `{ sub: string }`. Sans ça, `request.user.sub` serait de type
   inconnu.
-- `auth.ts:25-33` : `registerAuth` enregistre les deux plugins pour toute l'app. `sign` fixe l'algorithme
+- `auth.ts:24-32` : `registerAuth` enregistre les deux plugins pour toute l'app. `sign` fixe l'algorithme
   (HS256) et la durée (`JWT_ACCESS_TTL`). `verify: { algorithms: ['HS256'] }` **refuse tout autre
   algorithme**. Une attaque classique envoie un jeton marqué `"alg": "none"` (non signé) : il est refusé
   (testé dans R141).
-- `auth.ts:42-48` : `authenticate`, le hook qui protège les routes. `jwtVerify()` lit l'en-tête
-  `Authorization: Bearer …`, vérifie la signature et l'expiration, puis remplit `request.user`. Quelle que
-  soit l'erreur, on lance une `UnauthorizedError` → 401 `UNAUTHORIZED` au format standard (R141).
-- `auth.ts:51-53` : `currentUserId(request)`, l'id de l'utilisateur connecté.
+- `auth.ts:38-40` : `currentUserId(request)`, l'id de l'utilisateur connecté.
+
+### Le hook qui protège les routes : `identity.hooks.ts`
+
+Une erreur vient toujours d'un service (R38, document 4). Le hook ne décide donc rien lui-même :
+
+```ts
+export async function authenticate(request: FastifyRequest): Promise<void> {
+  await identityService.checkAccessToken(() => request.jwtVerify());
+}
+```
+
+(`identity.hooks.ts:12-14`). `() => request.jwtVerify()` est une **fonction qu'on passe sans l'appeler** :
+le service l'appellera lui-même. `jwtVerify()` lit l'en-tête `Authorization: Bearer …`, vérifie la
+signature et l'expiration, puis remplit `request.user`.
+
+`checkAccessToken` (`identity.service.ts:103-109`) appelle cette vérification dans un `try`. Quelle que
+soit l'erreur, **le service** lance `UnauthorizedError('INVALID_ACCESS_TOKEN', …)` → 401 au format standard
+(R141). Le service reste sans `request` ni `reply` : il reçoit juste « une vérification à faire ».
+
+Le hook est rangé dans le module `identity`, pas dans `shared/` : savoir qui est connecté est une règle
+du métier « comptes ».
 
 ### Quelles routes sont protégées : `app.ts`
 
@@ -132,7 +151,7 @@ api.register(async (protectedApi) => {
 });
 ```
 
-(`app.ts:33-43`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
+(`app.ts:34-44`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
 ajouté dans un contexte ne s'applique **qu'aux routes de ce contexte**. Tout ce qui est enregistré dans
 `protectedApi` exige un jeton (R140). Un futur module `offers` y sera ajouté avec une ligne, et il sera
 protégé automatiquement : impossible d'oublier.
@@ -151,6 +170,7 @@ Mêmes couches que `companies` :
 | `identity.service.ts`    | règles : email unique, mot de passe, sessions, rotation      |
 | `identity.presenter.ts`  | l'utilisateur renvoyé, **sans** `passwordHash` (R112)        |
 | `identity.cookies.ts`    | nom et options du cookie (R125)                              |
+| `identity.hooks.ts`      | le hook `authenticate` des routes protégées                  |
 | `identity.controller.ts` | HTTP : signe l'access token, écrit le cookie                 |
 | `identity.routes.ts`     | deux groupes : `authRoutes` (public) et `meRoutes` (protégé) |
 
@@ -161,8 +181,15 @@ créer deux comptes (R121, R122).
 
 **Qui fait quoi entre service et controller ?** Le service décide **qui** est authentifié et gère les
 sessions en base. Le controller s'occupe de la façon dont l'identité **voyage en HTTP** : il signe l'access
-token (`reply.jwtSign`) et écrit le cookie (`reply.setCookie`), voir `identity.controller.ts:59-63`. Le
+token (`reply.jwtSign`) et écrit le cookie (`reply.setCookie`), voir `identity.controller.ts:55-59`. Le
 service ne connaît donc toujours ni `request` ni `reply` (R14).
+
+**Les erreurs du module** ont chacune leur `errCode` (R31) : `INVALID_CREDENTIALS` (mauvais login),
+`INVALID_ACCESS_TOKEN`, `INVALID_REFRESH_TOKEN`, `ACCOUNT_NOT_FOUND` (jeton valide mais compte supprimé),
+toutes en 401, et `EMAIL_ALREADY_USED` en 409. Comme pour `companies`, deux inscriptions simultanées avec le
+même email ne donnent jamais de 500 : l'index unique de la base refuse la deuxième, le repository répond
+`DUPLICATE_EMAIL` (`identity.repository.ts:27-40`) et le service lance le 409 (`identity.service.ts:49`,
+R39).
 
 ### Le mot de passe : argon2
 
@@ -173,45 +200,46 @@ await argon2.verify(hash, 'mon-mot-de-passe'); // true
 await argon2.verify(hash, 'autre'); // false
 ```
 
-(`identity.service.ts:24-26`). À retenir :
+(`identity.service.ts:33-35`). À retenir :
 
 - Un hash est **à sens unique** : on ne peut pas retrouver le mot de passe à partir de lui. À la
-  connexion, on hache ce qui est tapé et on compare (`argon2.verify`, `:47`).
+  connexion, on hache ce qui est tapé et on compare (`argon2.verify`, `:61`).
 - argon2 est **lent exprès** (et gourmand en mémoire : `m=65536` = 64 Mo). Quelqu'un qui volerait la base
   ne pourrait tester que peu de mots de passe par seconde. Les hachages rapides (MD5, SHA-256) sont donc
   interdits pour les mots de passe.
 - Chaque hash contient un **sel** aléatoire : deux personnes avec le même mot de passe ont des hash
   différents.
 
-### Le login ne doit rien révéler : `identity.service.ts:40-53`
+### Le login ne doit rien révéler : `identity.service.ts:53-67`
 
-- Email inconnu **ou** mauvais mot de passe → la **même** réponse, `401 Invalid email or password` (R124).
+- Email inconnu **ou** mauvais mot de passe → la **même** réponse, `401 INVALID_CREDENTIALS`, message
+  `Invalid email or password` (R124).
   Sinon, un attaquant pourrait tester quels emails ont un compte.
 - Plus subtil, le **temps de réponse** : vérifier un mot de passe avec argon2 prend environ 50 ms. Si l'API
   répondait tout de suite pour un email inconnu, il suffirait de chronométrer pour savoir si un compte
   existe. Donc, même quand l'email est inconnu, on vérifie le mot de passe contre un faux hash
-  (`dummyHash`, `:46` et `:123-127`) : la réponse prend le même temps.
+  (`dummyHash`, `:60` et `:152-156`) : la réponse prend le même temps.
 
 ### Les sessions (refresh tokens)
 
-- `openSession` (`identity.service.ts:103-112`) : `randomBytes(32)` tire 32 octets **vraiment** aléatoires
+- `openSession` (`identity.service.ts:132-141`) : `randomBytes(32)` tire 32 octets **vraiment** aléatoires
   (générateur cryptographique), encodés en `base64url` (des caractères qu'on peut mettre dans un cookie).
-  En base, on n'enregistre que l'**empreinte** SHA-256 (`fingerprint`, `:118-120`).
+  En base, on n'enregistre que l'**empreinte** SHA-256 (`fingerprint`, `:147-149`).
 - Pourquoi SHA-256 est correct ici, alors qu'il est interdit pour les mots de passe ? Un mot de passe
   humain se devine (dictionnaire), donc il faut un hachage lent. 32 octets aléatoires, c'est 2²⁵⁶
   possibilités : impossible à deviner, même vite. L'empreinte protège seulement en cas de fuite de la base.
 - Chaque connexion crée **sa propre ligne** : se connecter sur le téléphone ne déconnecte pas
   l'ordinateur (R134).
 
-### La rotation : `identity.service.ts:59-74`
+### La rotation : `identity.service.ts:73-88`
 
 À chaque `/auth/refresh`, l'ancien refresh token est **supprimé** et un nouveau est donné (R131). Un refresh
 token volé ne sert donc qu'**une seule fois**.
 
-Détail important, `:67-68` : on supprime avec `deleteRefreshToken`, qui renvoie `true` seulement si la ligne
-était encore là (`identity.repository.ts:54-57`, avec `deleteMany` qui renvoie le nombre de lignes
+Détail important, `:81-82` : on supprime avec `deleteRefreshToken`, qui renvoie `true` seulement si la ligne
+était encore là (`identity.repository.ts:66-69`, avec `deleteMany` qui renvoie le nombre de lignes
 supprimées). Si deux requêtes utilisent le même jeton **au même instant**, une seule obtient `true` : l'autre
-reçoit un 401. Sans ça, les deux pourraient passer la vérification avant que l'une supprime la ligne, et un
+reçoit un 401 `INVALID_REFRESH_TOKEN`. Sans ça, les deux pourraient passer la vérification avant que l'une supprime la ligne, et un
 jeton servirait deux fois. C'est une **condition de course** (_race condition_).
 
 Un jeton expiré est aussi supprimé au passage : il ne servira plus jamais.
@@ -230,7 +258,7 @@ Un jeton expiré est aussi supprimé au passage : il ne servira plus jamais.
 - **CSRF** (_cross-site request forgery_) : un autre site fait envoyer une requête à ton navigateur, qui
   y joindrait tes cookies.
 
-Pour supprimer un cookie (`logout`, `identity.controller.ts:38`), le navigateur a besoin du **même `path`**
+Pour supprimer un cookie (`logout`, `identity.controller.ts:36`), le navigateur a besoin du **même `path`**
 que celui donné à sa création, d'où `refreshCookieOptions().path`.
 
 ### L'isolation des données dans `companies`
@@ -239,16 +267,16 @@ Le chemin de l'id de l'utilisateur :
 
 ```
 jeton JWT { sub } → authenticate remplit request.user
-  → controller : currentUserId(request)            companies.controller.ts:23-62
-  → service : listCompanies(userId, …)             companies.service.ts:21
-  → repository : where: { userId, … }              companies.repository.ts:29, 52, 58, 64
+  → controller : currentUserId(request)            companies.controller.ts:17-44
+  → service : listCompanies(userId, …)             companies.service.ts:27
+  → repository : where: { userId, … }              companies.repository.ts:37, 60, 66, 76
 ```
 
 - La liste ne montre que ses entreprises (R151).
-- `findById(userId, id)` (`companies.repository.ts:51-53`) cherche avec `{ id, userId }` : l'entreprise d'un
-  autre est **introuvable**, donc 404, exactement comme si elle n'existait pas (R152). Un 403 avouerait
+- `findById(userId, id)` (`companies.repository.ts:59-61`) cherche avec `{ id, userId }` : l'entreprise d'un
+  autre est **introuvable**, donc `404 COMPANY_NOT_FOUND`, exactement comme si elle n'existait pas (R152). Un 403 avouerait
   qu'elle existe.
-- `create(userId, data)` (`:63-65`) : le propriétaire est fixé par le serveur. Le client ne peut pas
+- `create(userId, data)` (`:71-81`) : le propriétaire est fixé par le serveur. Le client ne peut pas
   envoyer de `userId` : le schéma strict le refuse (R150).
 - Le nom est unique **par utilisateur** (R153), dans le service et par l'index de la base (document 3).
 
@@ -257,7 +285,7 @@ repository), et testé.
 
 ### Les logs ne doivent contenir aucun secret (R144)
 
-Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:57` ajoute
+Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:58` ajoute
 quand même un `redact` : si un jour l'en-tête `authorization` ou un cookie se retrouvait dans un log, pino
 le remplacerait par `[Redacted]`. Le test R144 lance l'app avec un vrai logger et vérifie qu'on n'y trouve
 ni le mot de passe, ni l'access token, ni le refresh token.

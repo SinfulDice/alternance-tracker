@@ -25,10 +25,13 @@ copier ce dossier et adapter (voir « Ajouter un module » dans le `CLAUDE.md` �
 | Méthode  | URL              | Réponse                                       |
 | -------- | ---------------- | --------------------------------------------- |
 | `GET`    | `/companies`     | 200, liste paginée (`?page=&limit=&city=&q=`) |
-| `GET`    | `/companies/:id` | 200, ou 404                                   |
-| `POST`   | `/companies`     | 201, ou 400 / 409 (nom déjà pris chez moi)    |
+| `GET`    | `/companies/:id` | 200, ou 404 `COMPANY_NOT_FOUND`               |
+| `POST`   | `/companies`     | 201, ou 400 / 409 `COMPANY_NAME_TAKEN`        |
 | `PATCH`  | `/companies/:id` | 200, ou 400 / 404 / 409                       |
-| `DELETE` | `/companies/:id` | 204, ou 404                                   |
+| `DELETE` | `/companies/:id` | 200 `{ code: 200, data: null }`, ou 404       |
+
+Succès : `{ "code", "data", "meta"? }`. Erreurs : `{ "code", "message", "fields"?, "errCode" }` (SPEC
+section 5). Sans jeton : 401 `INVALID_ACCESS_TOKEN`.
 
 ## Plus tard
 

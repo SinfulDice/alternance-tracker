@@ -102,9 +102,11 @@ L'autre ajout à la main, au début de la deuxième migration (`migration.sql:1-
 n'ont pas de propriétaire. Prisma l'a signalé en créant la migration. Comme ce sont des données de dev
 fictives, on les supprime et le seed les recrée (R161).
 
-Pourquoi un index en plus de la vérification dans le service (`companies.service.ts:72`) ? Si deux
+Pourquoi un index en plus de la vérification dans le service (`companies.service.ts:95`) ? Si deux
 requêtes arrivent au même instant, elles peuvent toutes les deux passer la vérification avant que l'une
-écrive. L'index est le **filet de sécurité** : la base refuse la deuxième insertion.
+écrive. L'index est le **filet de sécurité** : la base refuse la deuxième insertion. Le repository
+reconnaît ce refus (erreur Prisma `P2002`) et le service répond le 409 habituel, jamais un 500 (R39,
+document 4).
 
 ### Le client Prisma : `shared/db/prisma.ts`
 
@@ -124,7 +126,7 @@ alors `ILIKE`, où `%` veut dire « n'importe quoi » et `_` « un caractère qu
 chercher `100%` trouverait **toutes** les entreprises qui contiennent `100`.
 
 `shared/db/like.ts:7-9` ajoute un `\` devant ces caractères pour qu'ils soient cherchés tels quels. Il est
-utilisé partout où du texte de l'utilisateur part dans une recherche (`companies.repository.ts:31,33,58`).
+utilisé partout où du texte de l'utilisateur part dans une recherche (`companies.repository.ts:39,41,66`).
 
 ### `pingDatabase` : vérifier que la base répond
 

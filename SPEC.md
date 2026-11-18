@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) et règles modifiées **validées le 2026-11-18** (toute modification passe par ce fichier, puis les tests, puis le code).
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -35,11 +35,11 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
 ## 3. Architecture
 
-- **R10** `[manuel]` Le code de l'API est rangé par contexte métier dans `src/modules/<module>/` (identity, companies, offers, applications, interviews, reminders, documents, insights), plus `src/shared/` (http, db, events, config) et `src/jobs/`.
+- **R10** `[manuel]` Le code de l'API est rangé par contexte métier dans `src/modules/<module>/` (identity, companies, offers, applications, interviews, reminders, documents, insights), plus `src/shared/` (http, db, events, config, validation, health) et `src/jobs/`. _(validation et health ajoutés le 2026-11-18, R38.)_
 - **R11** `[manuel]` Chaque module est découpé en couches : `routes` → `controller` → `service` → `repository`, plus `schemas` et `test`.
 - **R12** `[lint]` Seul un fichier `*.repository.ts` a le droit d'importer le client Prisma. Exceptions : `shared/db/`, `server.ts` (fermeture propre), les tests et le seed.
 - **R13** `[lint]` Un module n'importe jamais le repository d'un autre module (il passe par son service).
-- **R14** `[manuel]` Un controller ne contient aucune règle métier : il lit la requête, appelle le service, renvoie la réponse.
+- **R14** `[manuel]` Un controller ne contient aucune règle métier ni aucune validation : il lit la requête, la passe telle quelle au service, renvoie la réponse (R37). _(Modifiée le 2026-11-18 : la validation passe dans les services, R38.)_
 - **R16** `[manuel]` Chaque module a un **presenter** (`*.presenter.ts`) qui transforme les données renvoyées par le service en réponse HTTP. C'est le controller qui l'appelle ; le service ne connaît pas le format des réponses. _(Ajoutée le 2026-11-16.)_
 - **R15** `[test]` Toutes les routes sont sous le préfixe `/api/v1`.
 
@@ -48,35 +48,58 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R20** `[test]` Les variables d'environnement sont validées au démarrage avec Zod. S'il en manque une ou qu'une valeur est invalide, l'API refuse de démarrer et le message nomme la variable en cause.
 - **R21** `[manuel]` Un fichier `.env.example` liste toutes les variables ; `.env` n'est jamais commité.
 
-## 5. Erreurs
+## 5. Format des réponses et erreurs _(réécrite le 2026-11-18, consigne du cours)_
 
-- **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "error": { "code", "message", "details"? } }`.
-- **R31** `[test]` Correspondance des erreurs métier :
+Trois principes : **les succès sont renvoyés par les controllers**, **une erreur vient toujours d'un
+service**, **une erreur de la base n'est jamais renvoyée au client**.
 
-  | Classe              | HTTP | `code`             |
-  | ------------------- | ---- | ------------------ |
-  | `ValidationError`   | 400  | `VALIDATION_ERROR` |
-  | `UnauthorizedError` | 401  | `UNAUTHORIZED`     |
-  | `NotFoundError`     | 404  | `NOT_FOUND`        |
-  | `ConflictError`     | 409  | `CONFLICT`         |
-  | toute autre erreur  | 500  | `INTERNAL_ERROR`   |
+### Succès
 
-- **R32** `[test]` Pour une erreur de validation, `details` liste chaque champ en cause : `[{ "path": "name", "message": "..." }]`.
+- **R36** `[test]` Tout succès a la forme `{ "code", "data", "meta"? }` : `code` répète le statut HTTP (nombre, ex. `200`, `201`), `data` contient le résultat, `meta` n'existe que pour les listes (R40).
+- **R37** `[lint]` Seuls les controllers construisent une réponse de succès (avec l'outil commun `shared/http/responses.ts`). Un service, un repository ou un presenter ne l'importent jamais.
+- **R29** `[test]` **⚠ CHOIX** Une action réussie qui n'a rien à renvoyer (suppression, logout) répond **200** `{ "code": 200, "data": null }` (plus de 204 sans corps : tous les succès ont la même forme).
+
+### Erreurs
+
+- **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "code", "message", "fields"?, "errCode" }` (à plat, sans enveloppe) : `code` répète le statut HTTP (nombre), `message` est une phrase en anglais pour les humains, `errCode` un code stable en majuscules pour les programmes, `fields` n'existe que pour une erreur de validation (R32).
+- **R31** `[test]` Les `errCode` sont **précis** (un par cas). Liste complète :
+
+  | `errCode`               | HTTP | Quand                                                           |
+  | ----------------------- | ---- | --------------------------------------------------------------- |
+  | `VALIDATION_ERROR`      | 400  | données envoyées invalides (corps, paramètres d'URL, query)     |
+  | `BAD_REQUEST`           | 400  | requête illisible avant notre code (JSON mal formé…), R35       |
+  | `INVALID_CREDENTIALS`   | 401  | login : email inconnu ou mauvais mot de passe (R124)            |
+  | `INVALID_ACCESS_TOKEN`  | 401  | access token absent, mal formé, faux ou expiré (R141)           |
+  | `INVALID_REFRESH_TOKEN` | 401  | cookie de refresh absent, inconnu ou expiré (R132)              |
+  | `ACCOUNT_NOT_FOUND`     | 401  | jeton valide mais le compte n'existe plus                       |
+  | `COMPANY_NOT_FOUND`     | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)    |
+  | `ROUTE_NOT_FOUND`       | 404  | URL inconnue (R34)                                              |
+  | `EMAIL_ALREADY_USED`    | 409  | inscription avec un email déjà pris (R122)                      |
+  | `COMPANY_NAME_TAKEN`    | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)            |
+  | `REQUEST_ERROR`         | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35 |
+  | `INTERNAL_ERROR`        | 500  | bug ou panne imprévue (R33)                                     |
+  | `DATABASE_UNAVAILABLE`  | 503  | la base ne répond pas (R51)                                     |
+
+  Un nouveau cas d'erreur = une nouvelle ligne ici, avant le code.
+
+- **R32** `[test]` **⚠ CHOIX** Pour une erreur de validation (`VALIDATION_ERROR`), `fields` est un objet « champ → message » : `{ "name": "Too small: …", "website": "Invalid URL" }`. Un champ imbriqué s'écrit avec des points (`address.city`). Un champ inconnu apparaît sous son nom avec le message `Unknown field`. S'il y a plusieurs messages pour un champ, seul le premier est gardé. Une erreur qui ne vise aucun champ (ex. `PATCH` avec `{}`) devient le `message`, et `fields` est absent s'il est vide ; sinon `message` vaut `Invalid request data`.
+- **R38** `[lint]` **Une erreur vient toujours d'un service.** Seuls les fichiers `*.service.ts` lancent les erreurs de `shared/http/errors.ts`, y compris la **validation** : chaque service valide lui-même ses entrées avec Zod (corps, paramètres d'URL, query). Le controller lui passe la requête brute. Le contrôle de l'access token est décidé par `identity.service.ts` (le hook `authenticate` ne fait que lui transmettre le résultat de la vérification). Les controllers, routes, repositories, presenters et hooks n'importent jamais `errors.ts`. **Seules exceptions**, gérées par le handler central : les refus de Fastify avant notre code (R34, R35) et les bugs imprévus (R33).
+- **R39** `[test]` **Une erreur de la base n'est jamais renvoyée au client.** Un refus de la base que l'on sait prévoir (doublon refusé par un index unique, code Prisma `P2002`) est reconnu dans le repository, qui le signale au service ; le service lance l'erreur métier habituelle (ex. `COMPANY_NAME_TAKEN`, `EMAIL_ALREADY_USED`). Toute autre erreur de base devient un 500 `INTERNAL_ERROR` sans aucun détail (R33).
 - **R33** `[test]` Une erreur 500 ne montre jamais le détail technique au client (pas de stack, pas de message SQL) ; le détail est seulement dans les logs.
-- **R34** `[test]` Une route inconnue renvoie 404 avec le même format (`code: NOT_FOUND`).
-- **R35** `[test]` Une erreur levée par Fastify avant notre code (JSON mal formé, corps trop gros…) garde son statut 4xx et utilise le même format : `VALIDATION_ERROR` pour un 400, `REQUEST_ERROR` pour les autres 4xx. _(Ajoutée pendant le développement, le 2026-11-16.)_
+- **R34** `[test]` Une route inconnue renvoie 404 `ROUTE_NOT_FOUND` avec le même format. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R35** `[test]` Une erreur levée par Fastify avant notre code garde son statut 4xx et utilise le même format : `BAD_REQUEST` pour un 400 (JSON mal formé…), `REQUEST_ERROR` pour les autres 4xx. _(Modifiée le 2026-11-18 : nouveau format.)_
 
 ## 6. Pagination
 
-- **R40** `[test]` Les listes acceptent `?page=&limit=` et renvoient `{ "data": [...], "meta": { "page", "limit", "total" } }`.
+- **R40** `[test]` Les listes acceptent `?page=&limit=` et renvoient `{ "code": 200, "data": [...], "meta": { "page", "limit", "total" } }`. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R41** `[test]` **⚠ CHOIX** Valeurs par défaut : `page=1`, `limit=20`. Maximum : `limit=100`.
 - **R42** `[test]` **⚠ CHOIX** `page` ou `limit` invalide (0, négatif, pas un entier, `limit` > 100) → 400 `VALIDATION_ERROR` (on ne corrige pas en silence).
 - **R43** `[test]` Demander une page après la dernière renvoie 200 avec `data: []` et le vrai `total`.
 
 ## 7. Santé
 
-- **R50** `[test]` `GET /api/v1/health` renvoie 200 `{ "status": "ok", "db": "up" }` quand la base répond.
-- **R51** `[test]` Si la base ne répond pas : 503 avec le format d'erreur standard (`code: SERVICE_UNAVAILABLE`).
+- **R50** `[test]` `GET /api/v1/health` renvoie 200 `{ "code": 200, "data": { "status": "ok", "db": "up" } }` quand la base répond. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R51** `[test]` Si la base ne répond pas : 503 `DATABASE_UNAVAILABLE` (format R30). _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R52** `[manuel]` Les requêtes sont loggées avec pino (le logger intégré à Fastify).
 
 ## 8. Module `companies` (module de référence)
@@ -89,18 +112,18 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R63** `[test]` `website`, s'il est fourni, doit être une URL en `http://` ou `https://`.
 - **R64** `[test]` **⚠ CHOIX** `size` vaut `TPE` (moins de 10 salariés), `PME` (10–249), `ETI` (250–4999) ou `GE` (5000 et plus). Toute autre valeur → 400.
 - **R65** `[test]` Longueurs maximales : `sector` 100, `city` 100, `website` 500, `notes` 5000.
-- **R66** `[test]` **⚠ CHOIX** Deux entreprises **d'un même utilisateur** ne peuvent pas avoir le même nom, sans tenir compte des majuscules (`Acme` = `acme`) → 409 `CONFLICT`. Vaut à la création et à la modification. _(« par utilisateur » ajouté le 2026-11-18, voir R153.)_
-- **R67** `[test]` Un champ inconnu dans le corps de la requête → 400 (pas ignoré en silence). `id`, `createdAt`, `updatedAt` ne peuvent pas être envoyés par le client.
+- **R66** `[test]` **⚠ CHOIX** Deux entreprises **d'un même utilisateur** ne peuvent pas avoir le même nom, sans tenir compte des majuscules (`Acme` = `acme`) → 409 `COMPANY_NAME_TAKEN`, y compris quand deux requêtes arrivent au même instant (R39). Vaut à la création et à la modification. _(« par utilisateur » ajouté le 2026-11-18, voir R153 ; `errCode` et cas simultané ajoutés le 2026-11-18.)_
+- **R67** `[test]` Un champ inconnu dans le corps de la requête → 400, nommé dans `fields` (pas ignoré en silence). `id`, `createdAt`, `updatedAt` ne peuvent pas être envoyés par le client.
 
 ### Routes (toutes sous `/api/v1`)
 
-- **R70** `[test]` `POST /companies` crée l'entreprise et renvoie 201 avec l'entreprise complète.
-- **R71** `[test]` `GET /companies/:id` renvoie 200 avec l'entreprise, ou 404 si elle n'existe pas.
+- **R70** `[test]` `POST /companies` crée l'entreprise et renvoie 201 avec l'entreprise complète dans `data`. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R71** `[test]` `GET /companies/:id` renvoie 200 avec l'entreprise dans `data`, ou 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R72** `[test]` Un `:id` qui n'est pas un uuid → 400 `VALIDATION_ERROR` (sur toutes les routes avec `:id`).
-- **R73** `[test]` `PATCH /companies/:id` modifie seulement les champs envoyés et renvoie 200 avec l'entreprise à jour ; `updatedAt` change. 404 si elle n'existe pas.
+- **R73** `[test]` `PATCH /companies/:id` modifie seulement les champs envoyés et renvoie 200 avec l'entreprise à jour dans `data` ; `updatedAt` change. 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R74** `[test]` `PATCH` avec un corps vide (`{}`) → 400.
 - **R75** `[test]` `PATCH` peut remettre un champ facultatif à vide en envoyant `null`.
-- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 204 sans corps ; 404 si elle n'existe pas. (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
+- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 200 `{ "code": 200, "data": null }` (R29) ; 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(204 remplacé par 200 le 2026-11-18.)_ (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
 - **R77** `[test]` `GET /companies` renvoie la liste paginée (R40–R43).
 - **R78** `[test]` **⚠ CHOIX** La liste est triée par `name` de A à Z (puis par `id` pour un ordre stable).
 - **R79** `[test]` `?city=` filtre sur la ville exacte, sans tenir compte des majuscules (`bordeaux` trouve `Bordeaux`).
@@ -145,26 +168,26 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 
 ### Inscription et connexion (routes publiques)
 
-- **R120** `[test]` `POST /auth/register` avec `{ email, password, name }` crée le compte et renvoie 201 `{ "user": {...}, "accessToken": "..." }` + le cookie de refresh (R125) : l'utilisateur est connecté directement.
+- **R120** `[test]` `POST /auth/register` avec `{ email, password, name }` crée le compte et renvoie 201 avec `data: { "user": {...}, "accessToken": "..." }` + le cookie de refresh (R125) : l'utilisateur est connecté directement.
 - **R121** `[test]` `email` : email valide, enregistré sans espaces autour et en minuscules. `name` : 1 à 100 caractères après suppression des espaces autour. `password` : 8 à 128 caractères, sans autre contrainte. Champ manquant, invalide ou inconnu → 400.
-- **R122** `[test]` Un email déjà utilisé (sans tenir compte des majuscules) → 409 `CONFLICT`.
+- **R122** `[test]` Un email déjà utilisé (sans tenir compte des majuscules) → 409 `EMAIL_ALREADY_USED`, y compris pour deux inscriptions simultanées (R39). _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R123** `[test]` `POST /auth/login` avec `{ email, password }` corrects → 200, même corps que R120 + nouveau cookie de refresh. L'email est comparé sans tenir compte des majuscules.
-- **R124** `[test]` **⚠ CHOIX** Email inconnu **ou** mauvais mot de passe → 401 `UNAUTHORIZED` avec **le même message** (`Invalid email or password`) : on ne révèle pas quels emails ont un compte.
+- **R124** `[test]` **⚠ CHOIX** Email inconnu **ou** mauvais mot de passe → 401 `INVALID_CREDENTIALS` avec **le même message** (`Invalid email or password`) : on ne révèle pas quels emails ont un compte.
 - **R125** `[test]` **⚠ CHOIX** Le cookie s'appelle `refresh_token` : `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, durée = `REFRESH_TOKEN_TTL_DAYS`, `Secure` quand `NODE_ENV=production`.
 
 ### Jetons
 
 - **R130** `[test]` L'access token est un JWT signé HS256 avec `JWT_SECRET`, qui contient `sub` (l'id de l'utilisateur) et expire après `JWT_ACCESS_TTL`.
-- **R131** `[test]` `POST /auth/refresh` avec un cookie de refresh valide → 200 `{ "accessToken": "..." }` + un **nouveau** cookie. L'ancien refresh token est supprimé en base (**rotation**) : le réutiliser → 401.
-- **R132** `[test]` Cookie absent, inconnu ou expiré → 401 `UNAUTHORIZED`.
-- **R133** `[test]` `POST /auth/logout` supprime en base le refresh token du cookie, efface le cookie, et renvoie 204. Sans cookie ou avec un cookie inconnu : 204 aussi (rien à faire).
+- **R131** `[test]` `POST /auth/refresh` avec un cookie de refresh valide → 200 avec `data: { "accessToken": "..." }` + un **nouveau** cookie. L'ancien refresh token est supprimé en base (**rotation**) : le réutiliser → 401.
+- **R132** `[test]` Cookie absent, inconnu ou expiré → 401 `INVALID_REFRESH_TOKEN`. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R133** `[test]` `POST /auth/logout` supprime en base le refresh token du cookie, efface le cookie, et renvoie 200 `{ "code": 200, "data": null }` (R29). Sans cookie ou avec un cookie inconnu : même réponse (rien à faire). _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R134** `[test]` Chaque connexion (register, login) crée sa propre session : se connecter sur un deuxième appareil ne déconnecte pas le premier, et le logout ne ferme que la session de son cookie.
 
 ### Routes protégées
 
 - **R140** `[test]` Toutes les routes demandent un access token valide, **sauf** `GET /health`, `POST /auth/register`, `/auth/login`, `/auth/refresh` et `/auth/logout`.
-- **R141** `[test]` En-tête `Authorization` absent, mal formé, jeton à la signature fausse ou expiré → 401 `UNAUTHORIZED` (format d'erreur standard, R30). Le client réagit à un 401 en appelant `/auth/refresh`.
-- **R142** `[test]` `GET /me` renvoie 200 avec l'utilisateur connecté (format R112).
+- **R141** `[test]` En-tête `Authorization` absent, mal formé, jeton à la signature fausse ou expiré → 401 `INVALID_ACCESS_TOKEN` (format R30). Le client réagit à ce 401 en appelant `/auth/refresh`. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R142** `[test]` `GET /me` renvoie 200 avec l'utilisateur connecté dans `data` (format R112). Jeton valide mais compte disparu → 401 `ACCOUNT_NOT_FOUND`.
 - **R143** `[test]` `PATCH /me` permet seulement de changer `name` (règles de R121) → 200 avec l'utilisateur à jour. Corps vide, `email`, `password` ou tout autre champ → 400.
 - **R144** `[test]` Les logs ne contiennent jamais l'en-tête `Authorization`, le cookie, ni le mot de passe (masqués par pino).
 
@@ -172,7 +195,7 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 
 - **R150** `[test]` Chaque entreprise appartient à un utilisateur (`userId`, fixé par le serveur à la création, jamais envoyé par le client). Le `userId` n'apparaît pas dans les réponses (R82 inchangée).
 - **R151** `[test]` `GET /companies` ne liste que les entreprises de l'utilisateur connecté ; `meta.total` ne compte que les siennes.
-- **R152** `[test]` `GET`, `PATCH` ou `DELETE /companies/:id` sur l'entreprise d'un autre utilisateur → 404 `NOT_FOUND`, exactement comme si elle n'existait pas, et rien n'est modifié.
+- **R152** `[test]` `GET`, `PATCH` ou `DELETE /companies/:id` sur l'entreprise d'un autre utilisateur → 404 `COMPANY_NOT_FOUND`, exactement comme si elle n'existait pas, et rien n'est modifié.
 - **R153** `[test]` L'unicité du nom (R66) devient **par utilisateur** : deux utilisateurs peuvent chacun avoir une entreprise `Acme`, un même utilisateur non.
 
 ### Seed et migration
@@ -184,3 +207,4 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 
 - Suppression d'une entreprise liée à des candidatures (voir R76).
 - Auth, plus tard : changer d'email ou de mot de passe, supprimer son compte, limiter les tentatives de connexion (anti force brute), détecter la réutilisation d'un refresh token volé (fermer alors toutes les sessions), CORS avec cookies quand le front appellera l'API.
+- Module `offers` : un CRUD complet existe sur la branche `claude/vigilant-hypatia-g3t4j8` (session cloud du 2026-11-16, jamais validé). Écrit avant l'auth : ses numéros de règles (R110–R129) entrent en collision, les offres n'ont pas de `userId`, sa migration est datée d'avant celle d'`identity`. À porter sur `main` quand le cours arrivera aux offres (règles renumérotées, `userId`, nouveau format R29–R39).

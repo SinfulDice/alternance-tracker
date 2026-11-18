@@ -9,6 +9,7 @@ import {
 } from '../../../test/helpers.js';
 import { buildApp } from '../../app.js';
 import { prisma } from '../../shared/db/prisma.js';
+import * as companiesRepository from './companies.repository.js';
 import { companyResponseSchema, type CompanyResponse } from './companies.schemas.js';
 
 /**
@@ -50,17 +51,31 @@ async function createCompany(fields: Record<string, unknown> = {}): Promise<Comp
     payload: { name: 'Acme', ...fields },
   });
   expect(response.statusCode).toBe(201);
-  return response.json();
+  return response.json().data; // SPEC R36: the result is in `data`
 }
 
-function expectValidationError(response: { statusCode: number; json: () => any }, path?: string) {
+/**
+ * SPEC R30, R32: a 400 VALIDATION_ERROR in the flat format. With `field`,
+ * `fields` must name it.
+ */
+function expectValidationError(response: { statusCode: number; json: () => any }, field?: string) {
   expect(response.statusCode).toBe(400);
-  const { error } = response.json();
-  expect(error.code).toBe('VALIDATION_ERROR');
-  expect(error.details.length).toBeGreaterThan(0);
-  if (path !== undefined) {
-    expect(error.details.map((detail: { path: string }) => detail.path)).toContain(path);
+  const body = response.json();
+  expect(body).toMatchObject({ code: 400, errCode: 'VALIDATION_ERROR' });
+  expect(typeof body.message).toBe('string');
+  if (field !== undefined) {
+    expect(Object.keys(body.fields)).toContain(field);
   }
+}
+
+/** SPEC R30, R31: an error with this status and errCode. */
+function expectError(
+  response: { statusCode: number; json: () => any },
+  code: number,
+  errCode: string,
+) {
+  expect(response.statusCode).toBe(code);
+  expect(response.json()).toEqual({ code, message: expect.any(String), errCode });
 }
 
 describe('POST /companies', () => {
@@ -79,7 +94,8 @@ describe('POST /companies', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    const company = companyResponseSchema.parse(response.json()); // exact shape, nothing more
+    expect(response.json().code).toBe(201); // SPEC R36
+    const company = companyResponseSchema.parse(response.json().data); // exact shape, nothing more
     expect(company).toMatchObject({
       name: 'Garonne Digital',
       sector: 'Web agency',
@@ -160,12 +176,30 @@ describe('POST /companies', () => {
     }
   });
 
-  it('R66 R31: rejects a name already used, ignoring letter case, with 409', async () => {
+  it('R66 R31: rejects a name already used, ignoring letter case, with 409 COMPANY_NAME_TAKEN', async () => {
     await createCompany({ name: 'Acme' });
     const response = await inject({ method: 'POST', url: BASE, payload: { name: 'aCME' } });
 
-    expect(response.statusCode).toBe(409);
-    expect(response.json().error.code).toBe('CONFLICT');
+    expectError(response, 409, 'COMPANY_NAME_TAKEN');
+    expect(response.json().message).toBe('A company named "Acme" already exists');
+  });
+
+  it('R66 R39: simultaneous creations of one name give one company and 409s, never a 500', async () => {
+    // 20 at once: enough for several of them to pass the service check before
+    // the first one is saved, so the database index is what refuses them.
+    const count = 20;
+    const responses = await Promise.all(
+      Array.from({ length: count }, () =>
+        inject({ method: 'POST', url: BASE, payload: { name: 'Race' } }),
+      ),
+    );
+    const statuses = responses.map((response) => response.statusCode).sort();
+
+    expect(statuses).toEqual([201, ...Array<number>(count - 1).fill(409)]);
+    for (const response of responses.filter((r) => r.statusCode === 409)) {
+      expect(response.json().errCode).toBe('COMPANY_NAME_TAKEN');
+    }
+    expect(await prisma.company.count({ where: { name: 'Race' } })).toBe(1);
   });
 
   it('R66: names that differ by a real character are not confused (no SQL wildcard)', async () => {
@@ -182,7 +216,8 @@ describe('POST /companies', () => {
         url: BASE,
         payload: { name: 'Acme', ...extra },
       });
-      expectValidationError(response);
+      expectValidationError(response, Object.keys(extra)[0]); // SPEC R32: named in `fields`
+      expect(response.json().fields[Object.keys(extra)[0]!]).toBe('Unknown field');
     }
   });
 
@@ -214,7 +249,7 @@ describe('responses', () => {
 
     expect(Object.keys(created).sort()).toEqual(R60_FIELDS);
     for (const response of responses) {
-      expect(Object.keys(response.json()).sort()).toEqual(R60_FIELDS);
+      expect(Object.keys(response.json().data).sort()).toEqual(R60_FIELDS);
     }
     const list = await inject({ method: 'GET', url: BASE });
     expect(Object.keys(list.json().data[0]).sort()).toEqual(R60_FIELDS);
@@ -227,14 +262,14 @@ describe('GET /companies/:id', () => {
     const response = await inject({ method: 'GET', url: `${BASE}/${created.id}` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(created);
+    expect(response.json()).toEqual({ code: 200, data: created });
   });
 
-  it('R71 R31: returns 404 NOT_FOUND when it does not exist', async () => {
+  it('R71 R31: returns 404 COMPANY_NOT_FOUND when it does not exist', async () => {
     const response = await inject({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
 
-    expect(response.statusCode).toBe(404);
-    expect(response.json().error.code).toBe('NOT_FOUND');
+    expectError(response, 404, 'COMPANY_NOT_FOUND');
+    expect(response.json().message).toBe(`Company ${UNKNOWN_ID} not found`);
   });
 
   it('R72: an id that is not a uuid gets 400 on every :id route', async () => {
@@ -259,7 +294,7 @@ describe('PATCH /companies/:id', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    const updated = companyResponseSchema.parse(response.json());
+    const updated = companyResponseSchema.parse(response.json().data);
     expect(updated).toMatchObject({
       id: created.id,
       name: 'Acme',
@@ -278,17 +313,22 @@ describe('PATCH /companies/:id', () => {
       url: `${BASE}/${UNKNOWN_ID}`,
       payload: { city: 'Pessac' },
     });
-    expect(response.statusCode).toBe(404);
+    expectError(response, 404, 'COMPANY_NOT_FOUND');
   });
 
-  it('R74: rejects an empty body', async () => {
+  it('R74 R32: rejects an empty body; the problem is about no field, so it is the message', async () => {
     const created = await createCompany();
     const response = await inject({
       method: 'PATCH',
       url: `${BASE}/${created.id}`,
       payload: {},
     });
-    expectValidationError(response);
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      code: 400,
+      message: 'At least one field is required',
+      errCode: 'VALIDATION_ERROR',
+    });
   });
 
   it('R75: null clears an optional field', async () => {
@@ -300,7 +340,7 @@ describe('PATCH /companies/:id', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ city: null, size: null });
+    expect(response.json().data).toMatchObject({ city: null, size: null });
   });
 
   it('R61: the name cannot be cleared or emptied', async () => {
@@ -315,7 +355,7 @@ describe('PATCH /companies/:id', () => {
     }
   });
 
-  it('R66: rejects renaming to the name of another company with 409', async () => {
+  it('R66: rejects renaming to the name of another company with 409 COMPANY_NAME_TAKEN', async () => {
     await createCompany({ name: 'Acme' });
     const other = await createCompany({ name: 'Globex' });
     const response = await inject({
@@ -324,8 +364,7 @@ describe('PATCH /companies/:id', () => {
       payload: { name: 'ACME' },
     });
 
-    expect(response.statusCode).toBe(409);
-    expect(response.json().error.code).toBe('CONFLICT');
+    expectError(response, 409, 'COMPANY_NAME_TAKEN');
   });
 
   it('R66: a company can keep or re-case its own name', async () => {
@@ -337,7 +376,7 @@ describe('PATCH /companies/:id', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().name).toBe('ACME');
+    expect(response.json().data.name).toBe('ACME');
   });
 
   it('R67: rejects unknown fields and server-managed fields', async () => {
@@ -348,26 +387,26 @@ describe('PATCH /companies/:id', () => {
         url: `${BASE}/${created.id}`,
         payload,
       });
-      expectValidationError(response);
+      expectValidationError(response, Object.keys(payload)[0]);
     }
   });
 });
 
 describe('DELETE /companies/:id', () => {
-  it('R76: deletes for good and returns 204 with no body', async () => {
+  it('R76 R29: deletes for good and returns 200 { code: 200, data: null }', async () => {
     const created = await createCompany();
     const response = await inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
 
-    expect(response.statusCode).toBe(204);
-    expect(response.body).toBe('');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ code: 200, data: null });
 
     const after = await inject({ method: 'GET', url: `${BASE}/${created.id}` });
     expect(after.statusCode).toBe(404);
   });
 
-  it('R76: returns 404 when it does not exist', async () => {
+  it('R76: returns 404 COMPANY_NOT_FOUND when it does not exist', async () => {
     const response = await inject({ method: 'DELETE', url: `${BASE}/${UNKNOWN_ID}` });
-    expect(response.statusCode).toBe(404);
+    expectError(response, 404, 'COMPANY_NOT_FOUND');
   });
 });
 
@@ -382,11 +421,15 @@ describe('GET /companies', () => {
   const names = (response: { json: () => any }): string[] =>
     response.json().data.map((company: CompanyResponse) => company.name);
 
-  it('R77 R40: returns an empty page when there is no company', async () => {
+  it('R77 R40 R36: returns an empty page { code, data, meta } when there is no company', async () => {
     const response = await inject({ method: 'GET', url: BASE });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ data: [], meta: { page: 1, limit: 20, total: 0 } });
+    expect(response.json()).toEqual({
+      code: 200,
+      data: [],
+      meta: { page: 1, limit: 20, total: 0 },
+    });
   });
 
   it('R41: defaults to page 1 with 20 items', async () => {
@@ -432,7 +475,7 @@ describe('GET /companies', () => {
     const response = await inject({ method: 'GET', url: `${BASE}?page=9&limit=2` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ data: [], meta: { page: 9, limit: 2, total: 3 } });
+    expect(response.json()).toEqual({ code: 200, data: [], meta: { page: 9, limit: 2, total: 3 } });
   });
 
   it('R78: sorts by name from A to Z', async () => {
@@ -515,7 +558,7 @@ describe('isolation between users', () => {
       url: BASE,
       payload: { name: 'Hijack', userId: me.user.id },
     });
-    expectValidationError(response, '');
+    expectValidationError(response, 'userId');
   });
 
   it("R151: the list only shows the user's own companies, and total only counts them", async () => {
@@ -546,17 +589,19 @@ describe('isolation between users', () => {
     for (const response of responses) {
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({
-        error: { code: 'NOT_FOUND', message: `Company ${created.id} not found` },
+        code: 404,
+        message: `Company ${created.id} not found`,
+        errCode: 'COMPANY_NOT_FOUND',
       });
     }
 
     // Exactly the same answer as for an id that does not exist at all.
     const missing = await asOther({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
-    expect(missing.json().error.code).toBe('NOT_FOUND');
+    expect(missing.json().errCode).toBe('COMPANY_NOT_FOUND');
 
     const after = await inject({ method: 'GET', url });
     expect(after.statusCode).toBe(200);
-    expect(after.json().city).toBe('Bordeaux');
+    expect(after.json().data.city).toBe('Bordeaux');
   });
 
   it('R153 R66: the same name is allowed for two users, but not twice for one user', async () => {
@@ -589,5 +634,20 @@ describe('isolation between users', () => {
     await expect(
       prisma.company.create({ data: { name: 'ACME', userId: me.user.id } }),
     ).rejects.toThrow();
+  });
+
+  it('R39: when the index refuses a name, the repository says DUPLICATE_NAME instead of failing', async () => {
+    const acme = await createCompany({ name: 'Acme' });
+    const globex = await createCompany({ name: 'Globex' });
+
+    // Called directly, without the service check, as during a race.
+    expect(await companiesRepository.create(me.user.id, { name: 'ACME' })).toBe(
+      companiesRepository.DUPLICATE_NAME,
+    );
+    expect(await companiesRepository.update(globex.id, { name: 'acme' })).toBe(
+      companiesRepository.DUPLICATE_NAME,
+    );
+    expect(await prisma.company.count()).toBe(2);
+    expect((await prisma.company.findUniqueOrThrow({ where: { id: acme.id } })).name).toBe('Acme');
   });
 });

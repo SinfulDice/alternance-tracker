@@ -78,6 +78,9 @@ const user =
     name: DEMO_USER.name,
     passwordHash: await hashPassword(DEMO_USER.password),
   }));
+// Only possible if another process creates the same account during the seed.
+if (user === identityRepository.DUPLICATE_EMAIL)
+  throw new Error('Demo user created twice, run the seed again');
 
 let created = 0;
 for (const company of companies) {

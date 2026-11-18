@@ -46,7 +46,7 @@ export async function registerUser(
   if (response.statusCode !== 201) {
     throw new Error(`registerUser failed (${response.statusCode}): ${response.body}`);
   }
-  const { user, accessToken } = response.json();
+  const { user, accessToken } = response.json().data; // SPEC R36: the result is in `data`
   const cookie = response.cookies.find((c) => c.name === 'refresh_token');
   if (!cookie) throw new Error('registerUser: no refresh_token cookie');
   return {
