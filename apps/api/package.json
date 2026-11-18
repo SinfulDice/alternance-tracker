@@ -16,8 +16,11 @@
     "db:seed": "tsx --env-file=.env prisma/seed.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/jwt": "10.2.8",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "^7.10.1",
+    "argon2": "0.45.2",
     "fastify": "^5.12.8",
     "zod": "^4.6.7"
   },

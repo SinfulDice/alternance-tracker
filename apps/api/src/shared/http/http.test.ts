@@ -64,7 +64,7 @@ describe('error handling', () => {
     const app = buildApp();
     const response = await app.inject({
       method: 'POST',
-      url: '/api/v1/companies',
+      url: '/api/v1/auth/login', // a public route: a protected one would answer 401 first
       headers: { 'content-type': 'application/json' },
       payload: '{ "name": ',
     });

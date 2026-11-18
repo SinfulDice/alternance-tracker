@@ -1,16 +1,46 @@
 # identity
 
-**État** : pas de code. Dossier réservé.
+**Responsabilité** : savoir _qui_ fait la requête. Comptes utilisateurs, connexion par JWT, sessions, et
+l'isolation stricte des données entre utilisateurs.
 
-**Responsabilité** : savoir _qui_ fait la requête. Comptes utilisateurs, connexion, et l'isolation stricte
-des données entre utilisateurs.
+**État** : fait le 2026-11-18 (`SPEC.md`, section 11). Explication détaillée :
+`docs/explications/06-authentification-jwt.md`.
 
-**Entités** : `User` (email, mot de passe haché, nom).
+**Entités** : `User` (email, nom, empreinte argon2 du mot de passe) et `RefreshToken` (une session : empreinte
+SHA-256 du jeton, date d'expiration).
 
-**Futures routes**
+## Fichiers
 
-- `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`
-- `GET /me`, `PATCH /me`
+| Fichier                  | Rôle                                                                    |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `identity.routes.ts`     | `authRoutes` (publiques) et `meRoutes` (protégées)                      |
+| `identity.controller.ts` | HTTP : signe l'access token, écrit et efface le cookie de refresh       |
+| `identity.service.ts`    | Règles : email unique, vérification du mot de passe, sessions, rotation |
+| `identity.presenter.ts`  | L'utilisateur renvoyé par l'API, sans `passwordHash`                    |
+| `identity.repository.ts` | Tables `users` et `refresh_tokens`                                      |
+| `identity.schemas.ts`    | Schémas Zod (entrées, sorties) et types dérivés                         |
+| `identity.cookies.ts`    | Nom et options du cookie `refresh_token`                                |
+| `identity.test.ts`       | Tests d'intégration (R111 à R144)                                       |
 
-**À retenir** : quand ce module arrivera, chaque table métier recevra une colonne `userId`, et chaque
-repository filtrera dessus. L'unicité du nom d'entreprise (SPEC R66) deviendra « par utilisateur ».
+Le branchement dans Fastify (plugins JWT et cookie, hook `authenticate`, `currentUserId`) est dans
+`src/shared/http/auth.ts`, car tous les modules s'en servent.
+
+## Routes (sous `/api/v1`)
+
+| Méthode | URL              | Accès   | Réponse                                                   |
+| ------- | ---------------- | ------- | --------------------------------------------------------- |
+| `POST`  | `/auth/register` | public  | 201 `{ user, accessToken }` + cookie, ou 400 / 409        |
+| `POST`  | `/auth/login`    | public  | 200 `{ user, accessToken }` + cookie, ou 400 / 401        |
+| `POST`  | `/auth/refresh`  | public  | 200 `{ accessToken }` + nouveau cookie, ou 401            |
+| `POST`  | `/auth/logout`   | public  | 204, cookie effacé                                        |
+| `GET`   | `/me`            | protégé | 200 l'utilisateur, ou 401                                 |
+| `PATCH` | `/me`            | protégé | 200 l'utilisateur à jour (seulement `name`), ou 400 / 401 |
+
+**Pour les autres modules** : un module qui a besoin de l'utilisateur connecté appelle
+`currentUserId(request)` dans son controller, et le passe à son service. Toute route enregistrée dans le
+bloc protégé de `app.ts` exige un jeton.
+
+## Plus tard
+
+Changer d'email ou de mot de passe, supprimer son compte, limiter les tentatives de connexion, détecter
+la réutilisation d'un refresh token volé (`SPEC.md`, section 12).

@@ -27,6 +27,11 @@ et pouvoir le défendre à l'oral.
 5. **Poser les questions avant** une nouvelle fonctionnalité ou un choix structurant.
 6. Langue : **code, messages d'erreur de l'API et commits en anglais** ; **documentation en français** (R8).
 7. Avant de rendre la main : `pnpm lint`, `pnpm test`, et tester les routes pour de vrai (`curl`).
+8. **Garder `docs/explications/` à jour** (demandé par l'auteur le 2026-11-18) : un document `.md` par
+   grosse partie de l'app (base, architecture, erreurs, tests, JWT…), en français simple, avec les
+   références `fichier:ligne`. À chaque changement de code, mettre à jour les documents concernés (y compris
+   les numéros de ligne cités) ; créer un nouveau document quand une nouvelle grosse partie apparaît (un
+   module, le bus d'événements, les tâches planifiées…) et l'ajouter au sommaire `docs/explications/README.md`.
 
 ### Préférences de l'auteur
 
@@ -68,7 +73,7 @@ pnpm install                              # installe tout et génère le client 
 cp apps/api/.env.example apps/api/.env    # variables d'environnement
 docker compose up -d                      # PostgreSQL (crée aussi la base de test)
 pnpm db:migrate                           # applique les migrations
-pnpm db:seed                              # 8 entreprises bordelaises fictives
+pnpm db:seed                              # compte demo@example.com / demo-password + 8 entreprises fictives
 
 # Au quotidien
 pnpm dev            # API sur http://localhost:3000 (redémarre à chaque sauvegarde)
@@ -148,7 +153,7 @@ apps/api/
 └── src/
     ├── modules/
     │   ├── companies/         # ✅ CRUD complet : le module de référence
-    │   ├── identity/          # README seulement
+    │   ├── identity/          # ✅ comptes, JWT (access + refresh), /me
     │   ├── offers/            # README seulement
     │   ├── applications/      # README seulement
     │   ├── interviews/        # README seulement
@@ -158,7 +163,7 @@ apps/api/
     ├── shared/
     │   ├── config/env.ts      # variables d'environnement validées au démarrage
     │   ├── db/                # client Prisma, ping, escapeLike
-    │   ├── http/              # erreurs, handler central, validation, pagination, /health
+    │   ├── http/              # erreurs, handler central, validation, pagination, /health, auth.ts (JWT)
     │   └── events/            # bus d'événements (vide)
     ├── jobs/                  # tâches planifiées (vide)
     ├── generated/             # client Prisma généré (pas dans git)
@@ -182,18 +187,27 @@ apps/api/
 - **Format de liste unique** : `?page=&limit=` → `{ "data": [...], "meta": { "page", "limit", "total" } }`
   (helpers dans `shared/http/pagination.ts`).
 - **Toutes les routes sont sous `/api/v1`**.
+- **Authentification** (R140) : dans `app.ts`, toute route enregistrée dans le bloc `protectedApi` exige un
+  access token (hook `authenticate` de `shared/http/auth.ts`). Seuls `/health` et `/auth/*` sont publics.
+- **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentUserId(request)`,
+  le passe au service, et **chaque requête du repository filtre sur `userId`**. La donnée d'un autre
+  utilisateur donne 404, jamais 403.
 - **Validation** : schémas Zod dans `*.schemas.ts`, branchés dans `*.routes.ts` avec
   `validate({ params, query, body })`. Le controller reçoit des données déjà propres.
 
 ### Ajouter un module (recette)
 
 1. Écrire les règles dans `SPEC.md` et les faire valider.
-2. Ajouter le modèle dans `prisma/schema.prisma`, puis `pnpm db:migrate`.
+2. Ajouter le modèle dans `prisma/schema.prisma`, **avec `userId` et la relation vers `User`**, puis
+   `pnpm db:migrate`.
 3. Copier `src/modules/companies/` et renommer (`offers.routes.ts`, etc.).
 4. Adapter dans cet ordre : `schemas` → `repository` → `service` → `presenter` → `controller` → `routes`.
-5. Enregistrer les routes dans `src/app.ts` : `api.register(offersRoutes, { prefix: '/offers' })`.
-6. Ajouter la nouvelle table dans `resetDatabase()` (`test/helpers.ts`).
-7. Écrire les tests (un ou plusieurs par règle), mettre à jour le README du module et ce fichier.
+   Garder le `userId` à chaque étape, comme `companies`.
+5. Enregistrer les routes dans `src/app.ts`, **dans le bloc protégé** :
+   `protectedApi.register(offersRoutes, { prefix: '/offers' })`.
+6. Ajouter la nouvelle table dans `resetDatabase()` (`test/helpers.ts`), avant `user` (clé étrangère).
+7. Écrire les tests (un ou plusieurs par règle, avec `registerUser(app)` pour avoir un jeton, et des tests
+   d'isolation entre deux utilisateurs), mettre à jour le README du module, `docs/explications/` et ce fichier.
 
 ## Conventions de code
 
@@ -212,40 +226,51 @@ apps/api/
 
 - **Recherche sans tenir compte de la casse** (`mode: 'insensitive'`) : Prisma envoie un `ILIKE`, où `%` et
   `_` sont des jokers. Toujours passer le texte de l'utilisateur par `escapeLike()` (`shared/db/like.ts`).
-- **Nom d'entreprise unique** (R66) : vérifié dans le service, plus un index unique sur `lower(name)`
-  ajouté **à la main** dans la première migration (Prisma ne sait pas le décrire). Ne pas le supprimer.
+- **Nom d'entreprise unique par utilisateur** (R66, R153) : vérifié dans le service, plus un index unique sur
+  `(user_id, lower(name))` ajouté **à la main** dans la migration `identity` (Prisma ne sait pas le décrire).
+  Ne pas le supprimer.
+- **`JWT_SECRET`** est obligatoire (32 caractères min.) : sans lui, l'API, le seed et `prisma` refusent de
+  démarrer. Les tests ont leur propre secret dans `vitest.config.ts`. Après un logout, l'access token reste
+  valable jusqu'à son expiration (15 min) : c'est voulu (voir `docs/explications/06-authentification-jwt.md`).
+- **Les routes protégées refusent avant de lire le corps** (hook `onRequest`) : un test de JSON mal formé
+  ou de validation doit envoyer un jeton, ou viser une route publique.
 - **Prisma 7** : ne lit plus `.env` tout seul (voir `prisma.config.ts`), ne régénère plus le client après
   `migrate dev` (le script `db:migrate` le fait), et a besoin d'un adaptateur (`@prisma/adapter-pg`).
 - **`prisma init`** crée des dossiers parasites (`.agents`, `.windsurf`, `skills-lock.json`…). Ne pas le relancer.
 - **Tests** : ils tournent sur la base `alternance_test` (`TEST_DATABASE_URL`) et vident les tables entre
   chaque test. Les fichiers de test s'exécutent l'un après l'autre (une seule base).
 - **pnpm** bloque les scripts d'installation par défaut : les paquets autorisés sont listés dans
-  `pnpm-workspace.yaml` (`allowBuilds`).
+  `pnpm-workspace.yaml` (`allowBuilds`). `argon2` y est, car il compile du code natif.
 - Dans `.claude/`, seul `settings.json` est dans git (préparation des sessions cloud). `settings.local.json`,
   `skills/` et `agents/` restent sur la machine locale.
 
-## État actuel (mis à jour le 2026-11-16)
+## État actuel (mis à jour le 2026-11-18)
 
 **Fait**
 
 - Fondations : monorepo, outillage, Docker Compose, config validée, erreurs, pagination, `GET /health`.
 - Module `companies` : CRUD complet (liste paginée avec `?city=` et `?q=`, lecture, création,
   modification, suppression).
-- 51 tests, tous verts. `pnpm lint` propre.
-- Seed de 8 entreprises fictives.
+- Module `identity` (2026-11-18, étape du cours) : inscription, connexion, access token JWT de 15 min,
+  refresh token de 7 jours en cookie httpOnly avec rotation, logout, `GET/PATCH /me`, argon2. Chaque
+  entreprise appartient à un utilisateur, isolation stricte. Branche `feat/identity-jwt`.
+- 86 tests, tous verts. `pnpm lint` propre. Testé pour de vrai avec `curl`.
+- Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` : squelette qui démarre, favicon kanban, **aucun design**.
-- Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module.
+- Docs : `SPEC.md`, `docs/domain.md`, `docs/roadmap.md`, un README par module, et `docs/explications/`
+  (un document par grosse partie de l'app, pour comprendre le code).
 - Sessions cloud préparées automatiquement (`scripts/cloud/session-start.sh`), **vérifié dans une vraie
   session cloud** le 2026-11-16 : hook de démarrage OK, `pnpm lint` propre, 51 tests verts,
   `GET /api/v1/health` et `GET /api/v1/companies` répondent 200.
 
-**Pas fait (volontairement)** : tout le reste. Pas d'authentification, pas d'autres entités, pas de front.
+**Pas fait (volontairement)** : tout le reste. Pas d'autres entités, pas de front. Côté auth : pas de
+changement d'email ou de mot de passe, pas de limite de tentatives de connexion (`SPEC.md`, section 12).
 
 **Prochaine étape probable** : le CRUD d'un deuxième module (`offers`) en suivant la recette ci-dessus,
 puis le lien entre une offre et son entreprise. Suivre l'ordre du cours.
 
-**Décisions en attente** (détail dans `SPEC.md`, section 11) : sort d'une entreprise supprimée qui a des
-candidatures ; unicité du nom « par utilisateur » quand `identity` arrivera.
+**Décisions en attente** (détail dans `SPEC.md`, section 12) : sort d'une entreprise supprimée qui a des
+candidatures ; les évolutions de l'auth listées en section 12.
 
 ## Règles front
 

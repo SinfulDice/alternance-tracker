@@ -55,6 +55,8 @@ export default tseslint.config(
       'apps/api/src/shared/db/**',
       'apps/api/src/server.ts',
       'apps/api/test/**',
+      // Tests may look into the database to check what was really stored (SPEC R12 exception).
+      'apps/api/src/**/*.test.ts',
       'apps/api/prisma/**',
     ],
     rules: { 'no-restricted-imports': 'off' },

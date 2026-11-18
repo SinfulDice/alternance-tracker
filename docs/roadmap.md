@@ -9,6 +9,9 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 - [x] Socle partagé : config validée, client Prisma, erreurs, pagination, `GET /health`, logs
 - [x] Module `companies` : CRUD complet et testé (module de référence)
 - [x] Squelette du front (`apps/web`), sans design
+- [x] **Authentification et multi-utilisateurs** (`identity`, 2026-11-18) : comptes, JWT (access + refresh
+      token en cookie httpOnly), chaque entreprise porte un `userId`, isolation stricte. Faite plus tôt que
+      prévu, à la demande du cours : les modules suivants naissent donc directement avec leur `userId`.
 
 ## À venir : le cœur (cours)
 
@@ -18,8 +21,8 @@ après. Rien de ce qui est sous « À venir » n'est codé.
    entreprise. Un module appelle le _service_ de l'autre, jamais son repository.
 3. **Machine à états** sur le statut des candidatures, avec l'historique (`StatusHistory`).
    Voir `docs/domain.md`.
-4. **Authentification et multi-utilisateurs** (`identity`) : chaque donnée porte un `userId`,
-   isolation stricte.
+4. ~~Authentification et multi-utilisateurs~~ : faite (voir « Fait »). Chaque nouveau module ajoute un
+   `userId` à sa table et filtre dessus dans son repository, comme `companies`.
 5. **Statistiques** (`insights`), en lecture seule.
 
 ## À venir : l'automatisation

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './env.js';
 
-const validEnv = { DATABASE_URL: 'postgresql://user:pass@localhost:5432/db' };
+const validEnv = {
+  DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+  JWT_SECRET: 'a-secret-that-is-long-enough-for-hs256-0123',
+};
 
 describe('config', () => {
   it('R20: accepts a valid environment and applies defaults', () => {
@@ -15,11 +18,39 @@ describe('config', () => {
   });
 
   it('R20: refuses to start without DATABASE_URL and names the variable', () => {
-    expect(() => loadConfig({})).toThrowError(/DATABASE_URL/);
+    expect(() => loadConfig({ JWT_SECRET: validEnv.JWT_SECRET })).toThrowError(/DATABASE_URL/);
   });
 
   it('R20: refuses an invalid value and names the variable', () => {
     expect(() => loadConfig({ ...validEnv, PORT: 'abc' })).toThrowError(/PORT/);
-    expect(() => loadConfig({ DATABASE_URL: 'mysql://localhost/db' })).toThrowError(/DATABASE_URL/);
+    expect(() => loadConfig({ ...validEnv, DATABASE_URL: 'mysql://localhost/db' })).toThrowError(
+      /DATABASE_URL/,
+    );
+  });
+
+  it('R110: refuses to start without JWT_SECRET or with a short one', () => {
+    expect(() => loadConfig({ DATABASE_URL: validEnv.DATABASE_URL })).toThrowError(/JWT_SECRET/);
+    expect(() => loadConfig({ ...validEnv, JWT_SECRET: 'too-short' })).toThrowError(
+      /JWT_SECRET: must be at least 32 characters/,
+    );
+  });
+
+  it('R110: token lifetimes default to 15 minutes and 7 days, and can be changed', () => {
+    const defaults = loadConfig(validEnv);
+    expect(defaults.JWT_ACCESS_TTL).toBe('15m');
+    expect(defaults.REFRESH_TOKEN_TTL_DAYS).toBe(7);
+
+    const custom = loadConfig({ ...validEnv, JWT_ACCESS_TTL: '1h', REFRESH_TOKEN_TTL_DAYS: '30' });
+    expect(custom.JWT_ACCESS_TTL).toBe('1h');
+    expect(custom.REFRESH_TOKEN_TTL_DAYS).toBe(30);
+  });
+
+  it('R110: refuses invalid token lifetimes', () => {
+    expect(() => loadConfig({ ...validEnv, JWT_ACCESS_TTL: 'soon' })).toThrowError(
+      /JWT_ACCESS_TTL/,
+    );
+    expect(() => loadConfig({ ...validEnv, REFRESH_TOKEN_TTL_DAYS: '0' })).toThrowError(
+      /REFRESH_TOKEN_TTL_DAYS/,
+    );
   });
 });
