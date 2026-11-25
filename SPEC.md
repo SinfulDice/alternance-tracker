@@ -332,49 +332,64 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 
 ### Principe
 
-Les droits d'un utilisateur tiennent dans **un seul nombre entier**, la colonne `permissions` de la table
-`users`. Chaque **bit** de ce nombre est une permission : le bit vaut 1 si l'utilisateur a le droit, 0 sinon.
-Un **rôle** est juste un nom donné à une combinaison de bits toute prête. Exemple : `user` = 1 + 2 + 4 = 7
-(binaire `0000111`).
+Les droits d'un utilisateur tiennent dans **un seul nombre entier** (le _mask_), la colonne `permissions` de
+la table `users`. Chaque **bit** de ce nombre est une permission : le bit vaut 1 si l'utilisateur a le droit,
+0 sinon. Un **rôle** est juste un nom donné à une combinaison de bits toute prête. Exemple : `user` =
+1 + 2 + 4 = 7 (binaire `00111`).
 
 ```
-bit:          6       5       4       3       2       1       0
-permission:  SHARED  STATS   USERS   USERS   DOCS    DATA    DATA
-             _READ   _GLOBAL _MANAGE _READ   _UPLOAD _WRITE  _READ
-user (7):     0       0       0       0       1       1       1
-admin (127):  1       1       1       1       1       1       1
+bit:          4        3        2         1         0
+permission:  USER     USER     PROFILE   COMPANY   COMPANY
+             _MANAGE  _READ    _WRITE    _WRITE    _READ
+user (7):     0        0        1         1         1
+admin (31):   1        1        1         1         1
 ```
+
+_(Revu le 2026-11-25 pour suivre le support de cours « Système de rôles avec des bits » : fichier source
+unique, noms par domaine, `BIGINT`, test « au moins une ». Le découpage noyau / contextes essayé avant a été
+annulé.)_
 
 ### Permissions et rôles
 
-- **R300** `[test]` Les permissions, définies **une seule fois** dans `shared/domain/permissions.ts` :
+- **R300** `[test]` Le **catalogue** des permissions, dans **un seul fichier source**,
+  `shared/domain/permissions.ts` (une constante). Chaque permission est **nommée par domaine**
+  (`<DOMAINE>_<ACTION>`) et documentée : bit, description, propriétaire (le module qui la vérifie) :
 
-  | Bit | Nom                | Valeur | Permet                                                         |
-  | --- | ------------------ | ------ | -------------------------------------------------------------- |
-  | 0   | `DATA_READ`        | 1      | lire ses propres données                                       |
-  | 1   | `DATA_WRITE`       | 2      | créer, modifier, supprimer ses données ; modifier son profil   |
-  | 2   | `DOCUMENTS_UPLOAD` | 4      | envoyer des fichiers (réservé : module `documents`, plus tard) |
-  | 3   | `USERS_READ`       | 8      | voir la liste des comptes                                      |
-  | 4   | `USERS_MANAGE`     | 16     | changer le rôle d'un compte                                    |
-  | 5   | `STATS_GLOBAL`     | 32     | statistiques de toute l'app (réservé : plus tard)              |
-  | 6   | `SHARED_READ`      | 64     | lire les données partagées par un autre (réservé : plus tard)  |
+  | Bit | Nom             | Valeur | Permet                                     | Propriétaire |
+  | --- | --------------- | ------ | ------------------------------------------ | ------------ |
+  | 0   | `COMPANY_READ`  | 1      | lire ses entreprises                       | `companies`  |
+  | 1   | `COMPANY_WRITE` | 2      | créer, modifier, supprimer ses entreprises | `companies`  |
+  | 2   | `PROFILE_WRITE` | 4      | modifier son profil (`PATCH /me`)          | `identity`   |
+  | 3   | `USER_READ`     | 8      | voir la liste des comptes                  | `identity`   |
+  | 4   | `USER_MANAGE`   | 16     | changer le rôle d'un compte                | `identity`   |
 
-  Un bit réservé existe déjà (son numéro ne changera plus) mais aucune route ne le vérifie encore.
-  **Un bit ne change jamais de numéro** : les nombres déjà en base deviendraient faux.
+  **Un bit ne change jamais de numéro, et un bit supprimé n'est jamais réutilisé** : les nombres déjà en base
+  deviendraient faux. Une nouvelle permission prend le bit libre suivant, et seulement quand son module
+  existe (`OFFER_READ`, `DOCUMENT_UPLOAD`… plus tard).
 
-- **R301** `[test]` Les rôles, dans `modules/identity/domain/role.ts` :
+- **R301** `[test]` Les rôles, dans `modules/identity/domain/role.ts`, tous attribuables :
 
-  | Rôle        | Permissions                                   | Valeur | Attribuable     |
-  | ----------- | --------------------------------------------- | ------ | --------------- |
-  | `suspended` | aucune                                        | 0      | oui             |
-  | `demo`      | `DATA_READ`                                   | 1      | oui             |
-  | `user`      | `DATA_READ`, `DATA_WRITE`, `DOCUMENTS_UPLOAD` | 7      | oui             |
-  | `coach`     | `SHARED_READ`                                 | 64     | non (plus tard) |
-  | `admin`     | toutes                                        | 127    | oui             |
+  | Rôle        | Permissions                                      | Valeur |
+  | ----------- | ------------------------------------------------ | ------ |
+  | `suspended` | aucune                                           | 0      |
+  | `demo`      | `COMPANY_READ`                                   | 1      |
+  | `user`      | `COMPANY_READ`, `COMPANY_WRITE`, `PROFILE_WRITE` | 7      |
+  | `admin`     | toutes                                           | 31     |
 
-- **R302** `[test]` Les opérations sur les bits sont des fonctions pures du domaine : `hasPermission(permissions, p)` (`(permissions & p) === p`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(permissions)` (la liste des noms), `roleOf(permissions)` (le nom du rôle dont la valeur est exactement celle-là, sinon `custom`).
-- **R303** `[test]` En base, `users.permissions` est un entier (`INT NOT NULL DEFAULT 7`). La migration donne le rôle `user` aux comptes existants.
-- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (7). Envoyer `role` ou `permissions` à l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
+  Quand une permission est ajoutée, une migration la donne aux rôles concernés. Le rôle `coach` arrivera avec
+  le partage (plus tard).
+
+- **R302** `[test]` Les opérations sur les bits sont des fonctions pures du domaine, sur des `bigint` :
+  `hasPermission(mask, p)` (`(mask & p) === p`), `hasAnyPermission(mask, a, b…)` (au moins une :
+  `(mask & (a | b)) !== 0n`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(mask)` (la liste des noms,
+  dans l'ordre des bits), et `roleOf(mask)` (le nom du rôle dont la valeur est exactement celle-là, sinon
+  `custom`).
+- **R303** `[test]` En base, `users.permissions` est un `BIGINT NOT NULL DEFAULT 7` (64 bits, comme le
+  support de cours) ; en TypeScript, un `bigint` (`7n`). Un bit va donc de 0 à 62. La migration
+  `permissions_bigint` change le type et convertit les comptes existants vers le nouveau catalogue
+  (`user` 3 → 7, `admin` 27 → 31, `demo` reste 1).
+- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (7). Envoyer `role` ou `permissions` à
+  l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
 
 ### Vérification
 
@@ -387,22 +402,22 @@ admin (127):  1       1       1       1       1       1       1
   | Route                                  | Permission                      |
   | -------------------------------------- | ------------------------------- |
   | `GET /me`                              | aucune (connecté, pas suspendu) |
-  | `PATCH /me`                            | `DATA_WRITE`                    |
-  | `GET /companies`, `GET /companies/:id` | `DATA_READ`                     |
-  | `POST`, `PATCH`, `DELETE /companies…`  | `DATA_WRITE`                    |
-  | `GET /admin/users`                     | `USERS_READ`                    |
-  | `PATCH /admin/users/:id`               | `USERS_MANAGE`                  |
+  | `PATCH /me`                            | `PROFILE_WRITE`                 |
+  | `GET /companies`, `GET /companies/:id` | `COMPANY_READ`                  |
+  | `POST`, `PATCH`, `DELETE /companies…`  | `COMPANY_WRITE`                 |
+  | `GET /admin/users`                     | `USER_READ`                     |
+  | `PATCH /admin/users/:id`               | `USER_MANAGE`                   |
 
   La permission est vérifiée **avant** les données (le corps n'est pas validé, rien n'est lu en base) : un compte `demo` qui envoie un corps invalide reçoit 403, pas 400. La donnée d'un autre utilisateur reste un 404 (R152) : la permission dit ce qu'on peut faire, pas à qui c'est.
 
 ### Réponses
 
-- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["DATA_READ", "DATA_WRITE", "DOCUMENTS_UPLOAD"]`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
+- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["COMPANY_READ", "COMPANY_WRITE", "PROFILE_WRITE"]` pour un `user`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
 
 ### Administration (module `identity`)
 
 - **R311** `[test]` `GET /admin/users` : liste paginée (R40–R43) de tous les comptes, triée par email ; filtre `?role=` (un rôle de R301). Format R310.
-- **R312** `[test]` `PATCH /admin/users/:id` avec `{ "role" }` (un rôle **attribuable** de R301 ; `coach`, `custom` ou autre → 400) → 200 avec le compte à jour (`updatedAt` change). Compte inconnu → 404 `USER_NOT_FOUND`.
+- **R312** `[test]` `PATCH /admin/users/:id` avec `{ "role" }` (un rôle de R301 ; `custom` ou autre → 400) → 200 avec le compte à jour (`updatedAt` change). Compte inconnu → 404 `USER_NOT_FOUND`.
 - **R313** `[test]` **⚠ CHOIX** Un admin ne peut pas changer **son propre** rôle → 409 `CANNOT_CHANGE_OWN_ROLE` (sinon il pourrait se retirer ses droits et ne plus avoir aucun admin).
 - **R314** `[test]` **⚠ CHOIX** Passer un compte à `suspended` supprime toutes ses sessions (refresh tokens) : il est déconnecté partout. Ses access tokens sont refusés tout de suite (R305, R306).
 - **R315** `[test]` **⚠ CHOIX** Changer un rôle ne publie aucun événement et n'envoie aucun mail.
