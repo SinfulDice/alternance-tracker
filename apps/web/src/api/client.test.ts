@@ -223,3 +223,81 @@ describe('API client', () => {
     expect(requests.filter((r) => `${r.method} ${r.url}` === REFRESH)).toHaveLength(1);
   });
 });
+
+describe('live stream (SPEC R328)', () => {
+  /** A fetch whose answers are given in order; a string answer becomes a stream body. */
+  function streamFetch(answers: Array<{ status: number; body: string }>) {
+    const requests: Array<{ url: string; headers: Record<string, string> }> = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      requests.push({
+        url: String(input),
+        headers: (init.headers ?? {}) as Record<string, string>,
+      });
+      const answer = answers.shift()!;
+      return new Response(answer.body, { status: answer.status });
+    });
+    return { fetch, requests };
+  }
+  const json = (body: object) => JSON.stringify(body);
+
+  it('R328: sends the token with fetch and hands over each message', async () => {
+    const { fetch, requests } = streamFetch([
+      { status: 200, body: json({ data: { user: {}, accessToken: 'tok' } }) },
+      {
+        status: 200,
+        body: 'event: ready\ndata: {}\n\n: ping\n\nevent: user.updated\ndata: {"name":"A"}\n\n',
+      },
+    ]);
+    const client = createApiClient(fetch);
+    await client.call('POST', '/auth/login', {});
+
+    const messages: unknown[] = [];
+    const result = await client.listen(
+      '/events',
+      (m) => messages.push(m),
+      new AbortController().signal,
+    );
+
+    expect(result).toBeNull();
+    expect(requests[1]).toEqual({
+      url: '/api/v1/events',
+      headers: { authorization: 'Bearer tok' },
+    });
+    expect(messages).toEqual([
+      { event: 'ready', data: '{}' },
+      { event: 'user.updated', data: '{"name":"A"}' },
+    ]);
+  });
+
+  it('R328 R104: an expired access token is refreshed once, then the stream is opened again', async () => {
+    const { fetch, requests } = streamFetch([
+      { status: 401, body: json({ code: 'INVALID_ACCESS_TOKEN', message: 'expired' }) },
+      { status: 200, body: json({ data: { accessToken: 'new' } }) },
+      { status: 200, body: 'event: ready\ndata: {}\n\n' },
+    ]);
+    const client = createApiClient(fetch);
+
+    const messages: unknown[] = [];
+    await client.listen('/events', (m) => messages.push(m), new AbortController().signal);
+
+    expect(requests.map((r) => r.url)).toEqual([
+      '/api/v1/events',
+      '/api/v1/auth/refresh',
+      '/api/v1/events',
+    ]);
+    expect(requests[2]!.headers.authorization).toBe('Bearer new');
+    expect(messages).toHaveLength(1);
+  });
+
+  it('R328: a refused opening (403) is returned, to be shown', async () => {
+    const { fetch } = streamFetch([
+      { status: 403, body: json({ code: 'ACCOUNT_SUSPENDED', message: 'suspended' }) },
+    ]);
+    const result = await createApiClient(fetch).listen(
+      '/events',
+      () => {},
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({ status: 403, body: { code: 'ACCOUNT_SUSPENDED' } });
+  });
+});

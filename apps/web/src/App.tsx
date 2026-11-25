@@ -4,6 +4,7 @@ import { AccountSection } from './sections/AccountSection';
 import { CompaniesSection } from './sections/CompaniesSection';
 import { HealthSection } from './sections/HealthSection';
 import { LastResponse } from './sections/LastResponse';
+import { LiveEventsSection } from './sections/LiveEventsSection';
 import { dataOf, ok, type Run } from './ui';
 
 /**
@@ -85,6 +86,7 @@ export function App() {
           {/* A new `key` per user rebuilds the section empty: after a logout, or when
               someone else logs in, the previous account's companies are not shown. */}
           <CompaniesSection key={user?.id ?? 'logged-out'} run={run} />
+          <LiveEventsSection key={`live-${user?.id ?? 'logged-out'}`} listen={client.listen} />
           <section>
             <h2>Mails</h2>
             <p>

@@ -23,9 +23,21 @@ export type ApiClient = {
   /** R103: at page load, gets a new access token from the refresh cookie, if there is one. */
   restoreSession: () => Promise<ApiCall>;
   isLoggedIn: () => boolean;
+  /**
+   * R328: opens a live stream (`/events`) and calls `onMessage` for each
+   * message, until `signal` is aborted or the server closes it. Resolves with
+   * the refused answer if the stream could not be opened, `null` otherwise.
+   */
+  listen: (
+    path: string,
+    onMessage: (message: SseMessage) => void,
+    signal: AbortSignal,
+  ) => Promise<ApiCall | null>;
   /** Runs `listener` each time the console logs in or out. Returns the function that stops it. */
   onSessionChange: (listener: (isLoggedIn: boolean) => void) => () => void;
 };
+
+import { parseSse, type SseMessage } from './sse';
 
 const BASE = '/api/v1';
 
@@ -95,8 +107,52 @@ export function createApiClient(fetchFn: typeof fetch = fetch.bind(globalThis)):
     return send(method, path, body);
   }
 
+  /** One attempt at opening a stream, with the token if there is one. */
+  function openStream(path: string, signal: AbortSignal): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+    return fetchFn(`${BASE}${path}`, { headers, signal });
+  }
+
+  async function listen(
+    path: string,
+    onMessage: (message: SseMessage) => void,
+    signal: AbortSignal,
+  ): Promise<ApiCall | null> {
+    const url = `${BASE}${path}`;
+    let response = await openStream(path, signal);
+    if (response.status === 401) {
+      const refused: ApiCall = { method: 'GET', url, status: 401, body: await readJson(response) };
+      // R328 + R104: an expired access token is renewed once, then we try again.
+      if (errorCodeOf(refused) !== 'INVALID_ACCESS_TOKEN') return refused;
+      if (!isSuccess(await refreshOnce())) return refused;
+      response = await openStream(path, signal);
+    }
+    if (!response.ok || !response.body) {
+      return { method: 'GET', url, status: response.status, body: await readJson(response) };
+    }
+
+    // The body arrives in pieces (bytes): decode them to text, then cut the messages.
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const { messages, rest } = parseSse(buffer + decoder.decode(value, { stream: true }));
+        buffer = rest;
+        messages.forEach(onMessage);
+      }
+    } catch (error) {
+      if (!signal.aborted) throw error; // "Arrêter" aborts the fetch: not an error
+    }
+    return null;
+  }
+
   return {
     call,
+    listen,
     restoreSession: refreshOnce,
     isLoggedIn: () => accessToken !== null,
     onSessionChange: (listener) => {
