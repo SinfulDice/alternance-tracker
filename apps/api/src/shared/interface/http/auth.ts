@@ -1,6 +1,7 @@
 import fastifyCookie from '@fastify/cookie';
 import fastifyJwt from '@fastify/jwt';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Actor } from '../../domain/permissions.js';
 
 /** What an access token contains (SPEC R130): `sub` is the id of the user. */
 export type AccessTokenPayload = { sub: string };
@@ -12,6 +13,14 @@ declare module '@fastify/jwt' {
   interface FastifyJWT {
     payload: AccessTokenPayload;
     user: AccessTokenPayload;
+  }
+}
+
+// Same trick for Fastify itself: every request may carry the actor, set by
+// the `authenticate` hook on the protected routes (SPEC R305).
+declare module 'fastify' {
+  interface FastifyRequest {
+    actor: Actor | null;
   }
 }
 
@@ -29,6 +38,8 @@ export type AuthOptions = {
  * - @fastify/jwt: `reply.jwtSign()` and `request.jwtVerify()` (access token, SPEC R130).
  */
 export function registerAuth(app: FastifyInstance, options: AuthOptions): void {
+  // Declares the field once for the whole app (Fastify wants to know it in advance).
+  app.decorateRequest('actor', null);
   app.register(fastifyCookie);
   app.register(fastifyJwt, {
     secret: options.secret,
@@ -42,7 +53,12 @@ export function registerAuth(app: FastifyInstance, options: AuthOptions): void {
 // (interface/http/identity.hooks.ts): deciding who is logged in is a business
 // rule, taken by the `checkAccessToken` use case (SPEC R38).
 
-/** The id of the logged-in user. Only valid on a route protected by `authenticate`. */
-export function currentUserId(request: FastifyRequest): string {
-  return request.user.sub;
+/**
+ * Who makes the request: the user and their permissions, read from the
+ * database by the `checkAccessToken` use case (SPEC R305). Only valid on a
+ * route protected by `authenticate`; anywhere else it is a bug.
+ */
+export function currentActor(request: FastifyRequest): Actor {
+  if (!request.actor) throw new Error('currentActor() used on a route without authenticate');
+  return request.actor;
 }

@@ -25,4 +25,8 @@ export const prismaSessionRepository = {
   async deleteByTokenHash(tokenHash) {
     await prisma.refreshToken.deleteMany({ where: { tokenHash } });
   },
+
+  async deleteAllForUser(userId) {
+    await prisma.refreshToken.deleteMany({ where: { userId } });
+  },
 } satisfies SessionRepository;

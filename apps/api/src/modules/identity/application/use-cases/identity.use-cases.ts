@@ -1,6 +1,8 @@
 import type { IdentityDeps } from '../identity.deps.js';
+import { makeChangeUserRole } from './change-user-role.js';
 import { makeCheckAccessToken } from './check-access-token.js';
 import { makeGetMe } from './get-me.js';
+import { makeListUsers } from './list-users.js';
 import { makeLogin } from './login.js';
 import { makeLogout } from './logout.js';
 import { makeRefreshSession } from './refresh-session.js';
@@ -18,9 +20,11 @@ export function makeIdentityUseCases(deps: IdentityDeps) {
     login: makeLogin(deps),
     refreshSession: makeRefreshSession(deps),
     logout: makeLogout(deps),
-    checkAccessToken: makeCheckAccessToken(),
+    checkAccessToken: makeCheckAccessToken(deps),
     getMe: makeGetMe(deps),
     updateMe: makeUpdateMe(deps),
+    listUsers: makeListUsers(deps),
+    changeUserRole: makeChangeUserRole(deps),
   };
 }
 

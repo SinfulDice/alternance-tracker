@@ -26,6 +26,8 @@ model User {
   email        String   @unique @db.VarChar(254)
   name         String   @db.VarChar(100)
   passwordHash String   @map("password_hash") // argon2id, never the password itself (SPEC R113)
+  // One bit per permission (SPEC R300-R303). 7 = the "user" role.
+  permissions  Int      @default(7)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

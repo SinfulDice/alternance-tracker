@@ -11,13 +11,13 @@ import { prismaUserRepository } from './infrastructure/prisma-user.repository.js
 import { makeIdentityController } from './interface/http/identity.controller.js';
 import { refreshCookieOptions } from './interface/http/identity.cookies.js';
 import { makeAuthenticate } from './interface/http/identity.hooks.js';
-import { authRoutes, meRoutes } from './interface/http/identity.routes.js';
+import { adminRoutes, authRoutes, meRoutes } from './interface/http/identity.routes.js';
 
 /**
  * Composition of the identity module (SPEC R18): plugs the real adapters
  * (Prisma, argon2, node:crypto, the event bus) and the config values into the
  * use cases, then builds what `app.ts` needs:
- * - `authRoutes` (public) and `meRoutes` (protected);
+ * - `authRoutes` (public), `meRoutes` and `adminRoutes` (protected);
  * - `authenticate`, the hook that protects routes (SPEC R140, R141).
  */
 export function identityModule(overrides: Partial<IdentityDeps> = {}) {
@@ -39,6 +39,7 @@ export function identityModule(overrides: Partial<IdentityDeps> = {}) {
   return {
     authRoutes: authRoutes(controller),
     meRoutes: meRoutes(controller),
+    adminRoutes: adminRoutes(controller),
     authenticate: makeAuthenticate(useCases.checkAccessToken),
   };
 }

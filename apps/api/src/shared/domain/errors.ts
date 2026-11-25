@@ -15,7 +15,8 @@
 export type ErrorFields = Record<string, string>;
 
 /** The kinds of business errors. The HTTP side gives each one its status (SPEC R38). */
-export type ErrorKind = 'validation' | 'unauthorized' | 'not_found' | 'conflict' | 'unavailable';
+export type ErrorKind =
+  'validation' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unavailable';
 
 export abstract class DomainError extends Error {
   /** What kind of problem this is. Never an HTTP status: the domain does not know HTTP. */
@@ -55,7 +56,24 @@ export class UnauthorizedError extends DomainError {
   }
 }
 
-export type NotFoundCode = 'COMPANY_NOT_FOUND';
+export type ForbiddenCode = 'PERMISSION_DENIED' | 'ACCOUNT_SUSPENDED';
+
+/**
+ * Logged in, but not allowed (SPEC R306-R308): the role lacks a permission,
+ * or the account is suspended. Not used for the data of another user: that
+ * one stays a 404, as if it did not exist (SPEC R152).
+ */
+export class ForbiddenError extends DomainError {
+  readonly kind = 'forbidden';
+  constructor(
+    readonly errCode: ForbiddenCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export type NotFoundCode = 'COMPANY_NOT_FOUND' | 'USER_NOT_FOUND';
 
 export class NotFoundError extends DomainError {
   readonly kind = 'not_found';
@@ -67,7 +85,7 @@ export class NotFoundError extends DomainError {
   }
 }
 
-export type ConflictCode = 'EMAIL_ALREADY_USED' | 'COMPANY_NAME_TAKEN';
+export type ConflictCode = 'EMAIL_ALREADY_USED' | 'COMPANY_NAME_TAKEN' | 'CANNOT_CHANGE_OWN_ROLE';
 
 export class ConflictError extends DomainError {
   readonly kind = 'conflict';

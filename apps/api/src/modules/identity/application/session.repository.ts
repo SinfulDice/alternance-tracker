@@ -14,4 +14,6 @@ export type SessionRepository = {
   delete(id: string): Promise<boolean>;
   /** Does nothing when there is no such session (SPEC R133). */
   deleteByTokenHash(tokenHash: string): Promise<void>;
+  /** Logs a user out everywhere (SPEC R314). */
+  deleteAllForUser(userId: string): Promise<void>;
 };

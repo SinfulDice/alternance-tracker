@@ -1,13 +1,19 @@
 import { parseInput } from '../../../../shared/application/parse-input.js';
+import {
+  PERMISSIONS,
+  requirePermission,
+  type Actor,
+} from '../../../../shared/domain/permissions.js';
 import type { Company } from '../../domain/company.js';
 import { findOwnCompany } from '../company-lookups.js';
 import { companyIdParamsSchema } from '../companies.schemas.js';
 import type { CompaniesDeps } from '../companies.deps.js';
 
-/** Use case: one company of the user (SPEC R71, R72, R152). */
+/** Use case: one company of the user (SPEC R71, R72, R152, R309). */
 export function makeGetCompany({ companies }: Pick<CompaniesDeps, 'companies'>) {
-  return async function getCompany(userId: string, rawParams: unknown): Promise<Company> {
+  return async function getCompany(actor: Actor, rawParams: unknown): Promise<Company> {
+    requirePermission(actor, PERMISSIONS.DATA_READ); // SPEC R309
     const { id } = parseInput(companyIdParamsSchema, rawParams); // SPEC R72
-    return findOwnCompany(companies, userId, id);
+    return findOwnCompany(companies, actor.userId, id);
   };
 }

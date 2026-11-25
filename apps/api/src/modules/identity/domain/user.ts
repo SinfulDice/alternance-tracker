@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ROLES, type AssignableRole } from './role.js';
 
 /**
  * The User entity and its value objects (SPEC R111, R121, R180-R183).
@@ -45,11 +46,16 @@ export type User = Readonly<{
   email: Email;
   name: UserName;
   passwordHash: PasswordHash;
+  /** The permission bits (SPEC R300-R303). See `role.ts` for the named sets. */
+  permissions: number;
   createdAt: Date;
   updatedAt: Date;
 }>;
 
-/** A new account (SPEC R120, R183): the id, the hash and the time are given to the function. */
+/**
+ * A new account (SPEC R120, R183): the id, the hash and the time are given to the function.
+ * Always the `user` role (SPEC R304): no public route can create an admin.
+ */
 export function registerUser(input: {
   id: string;
   email: Email;
@@ -62,6 +68,7 @@ export function registerUser(input: {
     email: input.email,
     name: input.name,
     passwordHash: input.passwordHash,
+    permissions: ROLES.user,
     createdAt: input.now,
     updatedAt: input.now,
   };
@@ -70,4 +77,9 @@ export function registerUser(input: {
 /** SPEC R143, R180: a NEW user with the new name; the one passed in does not change. */
 export function renameUser(user: User, name: UserName, now: Date): User {
   return { ...user, name, updatedAt: now };
+}
+
+/** SPEC R312, R180: a NEW user with the bits of `role`. */
+export function changeRole(user: User, role: AssignableRole, now: Date): User {
+  return { ...user, permissions: ROLES[role], updatedAt: now };
 }

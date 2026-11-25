@@ -1,5 +1,6 @@
 import type { User as UserRow } from '../../../generated/prisma/client.js';
 import { isUniqueViolation } from '../../../shared/infrastructure/db/errors.js';
+import { toSkipTake } from '../../../shared/infrastructure/db/pagination.js';
 import { prisma } from '../../../shared/infrastructure/db/prisma.js';
 import { DUPLICATE_EMAIL, type UserRepository } from '../application/user.repository.js';
 import type { Email, PasswordHash, User, UserName } from '../domain/user.js';
@@ -30,8 +31,21 @@ export const prismaUserRepository = {
   },
 
   async update(user) {
-    const { id, email, name, passwordHash, updatedAt } = user;
-    await prisma.user.update({ where: { id }, data: { email, name, passwordHash, updatedAt } });
+    const { id, email, name, passwordHash, permissions, updatedAt } = user;
+    await prisma.user.update({
+      where: { id },
+      data: { email, name, passwordHash, permissions, updatedAt },
+    });
+  },
+
+  async findMany(filters, page) {
+    // `permissions: undefined` is ignored by Prisma: no filter.
+    const where = { permissions: filters.permissions };
+    const [rows, total] = await prisma.$transaction([
+      prisma.user.findMany({ where, orderBy: [{ email: 'asc' }], ...toSkipTake(page) }),
+      prisma.user.count({ where }),
+    ]);
+    return { items: rows.map(toUser), total };
   },
 } satisfies UserRepository;
 
@@ -42,6 +56,7 @@ function toUser(row: UserRow): User {
     email: row.email as Email,
     name: row.name as UserName,
     passwordHash: row.passwordHash as PasswordHash,
+    permissions: row.permissions,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

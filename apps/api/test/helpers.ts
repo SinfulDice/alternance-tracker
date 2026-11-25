@@ -80,6 +80,15 @@ export function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+/**
+ * Gives an account other permission bits, straight in the database (SPEC R303).
+ * The API has no public way to do it (R304): tests use this to make an admin
+ * or a demo account.
+ */
+export async function setPermissions(userId: string, permissions: number): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { permissions } });
+}
+
 export async function closeDatabase(): Promise<void> {
   await prisma.$disconnect();
 }

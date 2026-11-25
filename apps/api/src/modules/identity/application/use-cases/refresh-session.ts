@@ -1,10 +1,11 @@
-import { invalidRefreshToken } from '../../domain/identity.errors.js';
+import { accountSuspended, invalidRefreshToken } from '../../domain/identity.errors.js';
+import { isSuspended } from '../../domain/role.js';
 import { isSessionExpired } from '../../domain/session.js';
 import { loadUser, startSession } from '../identity.helpers.js';
 import type { IdentityDeps, SignedIn } from '../identity.deps.js';
 
 /**
- * Use case (SPEC R131, R132): trades a valid refresh token for a new session.
+ * Use case (SPEC R131, R132, R307): trades a valid refresh token for a new session.
  * The old one is deleted (rotation), so a stolen token works only once.
  */
 export function makeRefreshSession(
@@ -24,6 +25,8 @@ export function makeRefreshSession(
     }
 
     const user = await loadUser(deps.users, stored.userId);
+    // SPEC R307: the old session is already deleted, no new one is opened.
+    if (isSuspended(user.permissions)) throw accountSuspended();
     return { user, refreshToken: await startSession(deps, user.id) };
   };
 }

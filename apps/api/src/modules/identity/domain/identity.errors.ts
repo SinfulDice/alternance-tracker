@@ -1,4 +1,9 @@
-import { ConflictError, UnauthorizedError } from '../../../shared/domain/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} from '../../../shared/domain/errors.js';
 
 /**
  * The business errors of the identity module (SPEC R31, R38).
@@ -25,3 +30,14 @@ export const accountNotFound = () =>
 /** SPEC R122. */
 export const emailAlreadyUsed = () =>
   new ConflictError('EMAIL_ALREADY_USED', 'An account with this email already exists');
+
+/** SPEC R306, R307. */
+export const accountSuspended = () =>
+  new ForbiddenError('ACCOUNT_SUSPENDED', 'This account is suspended');
+
+/** SPEC R312. */
+export const userNotFound = () => new NotFoundError('USER_NOT_FOUND', 'User not found');
+
+/** SPEC R313: an admin could otherwise lock everyone out of the admin routes. */
+export const cannotChangeOwnRole = () =>
+  new ConflictError('CANNOT_CHANGE_OWN_ROLE', 'You cannot change your own role');

@@ -17,6 +17,7 @@ export type ErrorBody = {
 const HTTP_STATUS: Record<ErrorKind, number> = {
   validation: 400,
   unauthorized: 401,
+  forbidden: 403,
   not_found: 404,
   conflict: 409,
   unavailable: 503,

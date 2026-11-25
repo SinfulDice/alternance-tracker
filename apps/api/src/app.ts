@@ -56,6 +56,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
       api.register(async (protectedApi) => {
         protectedApi.addHook('onRequest', identity.authenticate);
         protectedApi.register(identity.meRoutes, { prefix: '/me' });
+        protectedApi.register(identity.adminRoutes, { prefix: '/admin' });
         protectedApi.register(companies.routes, { prefix: '/companies' });
       });
     },

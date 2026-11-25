@@ -1,3 +1,4 @@
+import type { PageRequest } from '../../../shared/application/pagination.js';
 import type { Email, User } from '../domain/user.js';
 
 /**
@@ -15,6 +16,14 @@ export type UserRepository = {
   findByEmail(email: Email): Promise<User | null>;
   findById(id: string): Promise<User | null>;
   insert(user: User): Promise<void | typeof DUPLICATE_EMAIL>;
-  /** Saves the new state of an existing user. */
+  /** Saves the new state of an existing user (name, permissions...). */
   update(user: User): Promise<void>;
+  /**
+   * SPEC R311: one page of ALL the accounts, sorted by email. `permissions`
+   * keeps only the accounts with exactly that value (the bits of one role).
+   */
+  findMany(
+    filters: { permissions?: number },
+    page: PageRequest,
+  ): Promise<{ items: User[]; total: number }>;
 };

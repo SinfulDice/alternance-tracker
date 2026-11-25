@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { paginationQuerySchema } from '../../../shared/application/pagination.js';
+import { assignableRoleSchema, ROLES } from '../domain/role.js';
 import { emailSchema, passwordSchema, userNameSchema } from '../domain/user.js';
 
 /**
@@ -24,3 +26,19 @@ export const loginSchema = z.strictObject({
 export const updateMeSchema = z.strictObject({
   name: userNameSchema,
 });
+
+// --- administration (SPEC R311, R312) ---
+
+/** `?role=` takes any role of R301 (a list may show who is `coach` one day). */
+const roleNameSchema = z.enum(
+  Object.keys(ROLES) as [keyof typeof ROLES, ...(keyof typeof ROLES)[]],
+);
+
+export const listUsersQuerySchema = paginationQuerySchema.extend({
+  role: roleNameSchema.optional(),
+});
+
+export const userIdParamsSchema = z.strictObject({ id: z.uuid() });
+
+/** SPEC R312: only an ASSIGNABLE role (`coach` and `custom` are refused). */
+export const changeRoleSchema = z.strictObject({ role: assignableRoleSchema });

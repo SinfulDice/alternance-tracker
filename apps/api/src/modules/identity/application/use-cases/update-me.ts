@@ -1,14 +1,21 @@
 import { parseInput } from '../../../../shared/application/parse-input.js';
+import {
+  PERMISSIONS,
+  requirePermission,
+  type Actor,
+} from '../../../../shared/domain/permissions.js';
 import { renameUser, type User } from '../../domain/user.js';
 import { loadUser } from '../identity.helpers.js';
 import type { IdentityDeps } from '../identity.deps.js';
 import { updateMeSchema } from '../identity.schemas.js';
 
-/** Use case (SPEC R143, R171): changes the name of the logged-in user. */
+/** Use case (SPEC R143, R171, R309): changes the name of the logged-in user. */
 export function makeUpdateMe(deps: Pick<IdentityDeps, 'users' | 'events' | 'clock'>) {
-  return async function updateMe(userId: string, rawBody: unknown): Promise<User> {
+  return async function updateMe(actor: Actor, rawBody: unknown): Promise<User> {
+    // First the permission, then the data (SPEC R309): a demo account gets 403.
+    requirePermission(actor, PERMISSIONS.DATA_WRITE);
     const input = parseInput(updateMeSchema, rawBody);
-    const current = await loadUser(deps.users, userId);
+    const current = await loadUser(deps.users, actor.userId);
 
     const user = renameUser(current, input.name, deps.clock.now());
     await deps.users.update(user);

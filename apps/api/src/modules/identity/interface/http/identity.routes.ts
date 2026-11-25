@@ -25,3 +25,11 @@ export function meRoutes(controller: IdentityController) {
     app.patch('/', controller.updateMe);
   };
 }
+
+/** Protected: mounted under `/api/v1/admin` (SPEC R311, R312). The use cases check the permissions. */
+export function adminRoutes(controller: IdentityController) {
+  return async function routes(app: FastifyInstance): Promise<void> {
+    app.get('/users', controller.listUsers);
+    app.patch('/users/:id', controller.changeUserRole);
+  };
+}

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { fakeClock, sequentialIds } from '../../../../../test/fakes/clock-and-ids.js';
 import { inMemoryCompanyRepository } from '../../../../../test/fakes/in-memory-company.repository.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../../../shared/domain/errors.js';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../../../../shared/domain/errors.js';
 import { DUPLICATE_NAME } from '../company.repository.js';
 import { makeCompaniesUseCases } from './companies.use-cases.js';
 
@@ -11,8 +16,9 @@ import { makeCompaniesUseCases } from './companies.use-cases.js';
  * check the business rules alone.
  */
 
-const ANA = 'user-ana';
-const BOB = 'user-bob';
+// The actors of the tests: two ordinary users (role `user` = 7, SPEC R301).
+const ANA = { userId: 'user-ana', permissions: 7 };
+const BOB = { userId: 'user-bob', permissions: 7 };
 
 function setup() {
   const companies = inMemoryCompanyRepository();
@@ -29,7 +35,7 @@ describe('companies use cases (no database)', () => {
 
     expect(company).toMatchObject({
       id: '00000000-0000-4000-8000-000000000001',
-      userId: ANA,
+      userId: ANA.userId,
       name: 'Acme',
       city: 'Bordeaux',
       sector: null,
@@ -43,7 +49,7 @@ describe('companies use cases (no database)', () => {
     const { createCompany, companies } = setup();
 
     await expect(createCompany(ANA, { name: '' })).rejects.toBeInstanceOf(ValidationError);
-    await expect(createCompany(ANA, { name: 'Acme', userId: BOB })).rejects.toMatchObject({
+    await expect(createCompany(ANA, { name: 'Acme', userId: BOB.userId })).rejects.toMatchObject({
       fields: { userId: 'Unknown field' },
     });
     expect(companies.rows.size).toBe(0);
@@ -127,5 +133,28 @@ describe('companies use cases (no database)', () => {
     await deleteCompany(ANA, { id: acme.id });
 
     expect(companies.rows.size).toBe(0);
+  });
+
+  it('R188 R309: a demo actor (DATA_READ only) can read but not write, checked before the data', async () => {
+    const { createCompany, updateCompany, deleteCompany, listCompanies, getCompany, companies } =
+      setup();
+    const company = await createCompany(ANA, { name: 'Acme' });
+    const demo = { userId: ANA.userId, permissions: 1 };
+
+    await expect(listCompanies(demo, {})).resolves.toMatchObject({ meta: { total: 1 } });
+    await expect(getCompany(demo, { id: company.id })).resolves.toMatchObject({ name: 'Acme' });
+
+    // An invalid body still gets 403: the permission is checked first.
+    await expect(createCompany(demo, { name: '' })).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(updateCompany(demo, { id: company.id }, { name: 'X' })).rejects.toMatchObject({
+      errCode: 'PERMISSION_DENIED',
+    });
+    await expect(deleteCompany(demo, { id: company.id })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(companies.rows.get(company.id)?.name).toBe('Acme');
+
+    // No permission at all: not even reading.
+    await expect(listCompanies({ userId: ANA.userId, permissions: 0 }, {})).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
   });
 });

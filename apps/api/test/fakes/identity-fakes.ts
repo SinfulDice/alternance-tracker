@@ -27,6 +27,15 @@ export function inMemoryUserRepository() {
     async update(user) {
       rows.set(user.id, user);
     },
+    async findMany(filters, page) {
+      const matches = [...rows.values()]
+        .filter(
+          (user) => filters.permissions === undefined || user.permissions === filters.permissions,
+        )
+        .sort((a, b) => a.email.localeCompare(b.email));
+      const start = (page.page - 1) * page.limit;
+      return { items: matches.slice(start, start + page.limit), total: matches.length };
+    },
   };
   return { ...repository, rows };
 }
@@ -46,6 +55,11 @@ export function inMemorySessionRepository() {
     async deleteByTokenHash(tokenHash) {
       for (const session of rows.values()) {
         if (session.tokenHash === tokenHash) rows.delete(session.id);
+      }
+    },
+    async deleteAllForUser(userId) {
+      for (const session of rows.values()) {
+        if (session.userId === userId) rows.delete(session.id);
       }
     },
   };

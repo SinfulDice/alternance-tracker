@@ -1,11 +1,16 @@
 import type { CookieSerializeOptions } from '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { currentUserId } from '../../../../shared/interface/http/auth.js';
-import { sendData } from '../../../../shared/interface/http/responses.js';
+import { currentActor } from '../../../../shared/interface/http/auth.js';
+import { sendData, sendPage } from '../../../../shared/interface/http/responses.js';
 import type { SignedIn } from '../../application/identity.deps.js';
 import type { IdentityUseCases } from '../../application/use-cases/identity.use-cases.js';
 import { REFRESH_COOKIE } from './identity.cookies.js';
-import { toAuthResponse, toRefreshResponse, toUserResponse } from './identity.presenter.js';
+import {
+  toAuthResponse,
+  toRefreshResponse,
+  toUserListResponse,
+  toUserResponse,
+} from './identity.presenter.js';
 
 /**
  * Controller: HTTP only (SPEC R14).
@@ -52,12 +57,28 @@ export function makeIdentityController(
     },
 
     async getMe(request: FastifyRequest, reply: FastifyReply) {
-      const user = await useCases.getMe(currentUserId(request));
+      const user = await useCases.getMe(currentActor(request));
       return sendData(reply, toUserResponse(user));
     },
 
     async updateMe(request: FastifyRequest, reply: FastifyReply) {
-      const user = await useCases.updateMe(currentUserId(request), request.body);
+      const user = await useCases.updateMe(currentActor(request), request.body);
+      return sendData(reply, toUserResponse(user));
+    },
+
+    // --- administration (SPEC R311, R312): the use cases check the permissions ---
+
+    async listUsers(request: FastifyRequest, reply: FastifyReply) {
+      const page = await useCases.listUsers(currentActor(request), request.query);
+      return sendPage(reply, toUserListResponse(page));
+    },
+
+    async changeUserRole(request: FastifyRequest, reply: FastifyReply) {
+      const user = await useCases.changeUserRole(
+        currentActor(request),
+        request.params,
+        request.body,
+      );
       return sendData(reply, toUserResponse(user));
     },
   };

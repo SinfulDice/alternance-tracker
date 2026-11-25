@@ -17,7 +17,8 @@ import {
  */
 
 const AUTH = '/api/v1/auth';
-const USER_FIELDS = ['createdAt', 'email', 'id', 'name', 'updatedAt'];
+// R310 adds `role` and `permissions` to R112 (section 16, 2026-11-25).
+const USER_FIELDS = ['createdAt', 'email', 'id', 'name', 'permissions', 'role', 'updatedAt'];
 
 let app: FastifyInstance;
 
@@ -111,7 +112,7 @@ describe('POST /auth/register', () => {
     expect(refreshCookieOf(response)?.value).toBeTruthy();
   });
 
-  it('R111 R112: the user has exactly id, email, name and dates; never the password hash', async () => {
+  it('R111 R112 R310: the user has exactly id, email, name, role, permissions and dates; never the password hash', async () => {
     const response = await register({ email: 'a@example.com', password: 'password', name: 'A' });
     const { user } = response.json().data;
 

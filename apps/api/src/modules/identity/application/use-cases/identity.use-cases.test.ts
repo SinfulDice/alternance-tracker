@@ -19,6 +19,12 @@ import { makeIdentityUseCases } from './identity.use-cases.js';
 const DAY = 24 * 60 * 60 * 1000;
 const ANA = { email: 'Ana@Example.com', password: 'correct-horse', name: 'Ana' };
 
+/** The actor of a user, as `checkAccessToken` would give it (SPEC R305). */
+const actorOf = (user: { id: string; permissions: number }) => ({
+  userId: user.id,
+  permissions: user.permissions,
+});
+
 function setup() {
   const deps = {
     users: inMemoryUserRepository(),
@@ -152,7 +158,6 @@ describe('identity use cases (no database)', () => {
   it('R188 R141: checkAccessToken turns any failed check into INVALID_ACCESS_TOKEN', async () => {
     const { checkAccessToken } = setup();
 
-    await expect(checkAccessToken(async () => 'ok')).resolves.toBeUndefined();
     await expect(
       checkAccessToken(async () => {
         throw new Error('jwt expired');
@@ -162,7 +167,9 @@ describe('identity use cases (no database)', () => {
 
   it('R188 R142: getMe of an account that is gone gives ACCOUNT_NOT_FOUND', async () => {
     const { getMe } = setup();
-    await expect(getMe('ghost')).rejects.toMatchObject({ errCode: 'ACCOUNT_NOT_FOUND' });
+    await expect(getMe({ userId: 'ghost', permissions: 7 })).rejects.toMatchObject({
+      errCode: 'ACCOUNT_NOT_FOUND',
+    });
   });
 
   it('R188 R143 R171 R183: updateMe renames, moves updatedAt and announces user.updated', async () => {
@@ -170,7 +177,7 @@ describe('identity use cases (no database)', () => {
     const { user } = await register(ANA);
     clock.advance(1000);
 
-    const updated = await updateMe(user.id, { name: ' Ana Martin ' });
+    const updated = await updateMe(actorOf(user), { name: ' Ana Martin ' });
 
     expect(updated).toMatchObject({ name: 'Ana Martin', createdAt: user.createdAt });
     expect(updated.updatedAt).toEqual(new Date('2026-11-25T10:00:01.000Z'));
@@ -185,7 +192,7 @@ describe('identity use cases (no database)', () => {
     const { register, updateMe } = setup();
     const { user } = await register(ANA);
 
-    await expect(updateMe(user.id, { email: 'x@example.com' })).rejects.toMatchObject({
+    await expect(updateMe(actorOf(user), { email: 'x@example.com' })).rejects.toMatchObject({
       errCode: 'VALIDATION_ERROR',
     });
   });
