@@ -1,4 +1,5 @@
 import type { Clock } from '../../../shared/application/clock.js';
+import type { EventPublisher } from '../../../shared/application/events.js';
 import type { IdGenerator } from '../../../shared/application/id-generator.js';
 import type { CompanyRepository } from './company.repository.js';
 
@@ -11,4 +12,6 @@ export type CompaniesDeps = {
   companies: CompanyRepository;
   ids: IdGenerator;
   clock: Clock;
+  /** Announces what happened (SPEC R171), e.g. for the live stream (section 17). */
+  events: EventPublisher;
 };

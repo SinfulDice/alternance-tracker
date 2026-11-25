@@ -234,7 +234,7 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 - **R134** `[test]` Chaque connexion (register, login) crée sa propre session : se connecter sur un deuxième appareil ne déconnecte pas le premier, et le logout ne ferme que la session de son cookie.
 - **R135** `[test]` Chaque connexion (register, login) ouvre une **famille** de refresh tokens (`familyId`, un uuid) ; chaque refresh crée le token suivant **dans la même famille**. Une famille = un appareil connecté. _(Ajoutée le 2026-11-25 : support de cours « Authentification ».)_
 - **R136** `[test]` **Rejeu** (le cours : « considérer la réutilisation d'un ancien refresh token comme un signal de compromission ») : un refresh token **déjà utilisé** renvoyé à `POST /auth/refresh` → 401 `REFRESH_TOKEN_REUSED`, et **toute sa famille est supprimée** : le voleur comme le vrai utilisateur de cet appareil doivent se reconnecter. Les autres familles (autres appareils) ne sont pas touchées. L'événement `session.reuse_detected` est publié (R171). Ordre des contrôles : token inconnu → `INVALID_REFRESH_TOKEN` ; déjà utilisé → `REFRESH_TOKEN_REUSED` ; expiré → `INVALID_REFRESH_TOKEN`. _(Ajoutée le 2026-11-25.)_
-- **R137** `[test]` **⚠ CHOIX** Strict, comme le cours : deux refresh **simultanés** avec le même token comptent comme un rejeu (un seul est accepté, puis le second ferme la famille, y compris le token que le premier vient de recevoir). C'est pour ça que la console ne lance qu'un refresh à la fois (R104). Pas de délai de grâce. _(Ajoutée le 2026-11-25.)_
+- **R137** `[test]` **⚠ CHOIX** Strict, comme le cours : deux refresh **simultanés** avec le même token comptent comme un rejeu. Au moins l'un reçoit 401 `REFRESH_TOKEN_REUSED`, et **aucun token de la famille ne survit**, même celui que l'autre requête vient peut-être de recevoir (selon l'ordre exact, l'autre reçoit 200 avec un token déjà fermé, ou 401 lui aussi). C'est pour ça que la console ne lance qu'un refresh à la fois (R104). Pas de délai de grâce. _(Ajoutée le 2026-11-25.)_
 - **R138** `[test]` Ménage : à chaque connexion (register, login) et à chaque refresh, les refresh tokens **expirés** de l'utilisateur sont supprimés (les tokens utilisés ne restent donc pas plus de `REFRESH_TOKEN_TTL_DAYS`). _(Ajoutée le 2026-11-25.)_
 
 ### Routes protégées
@@ -433,7 +433,7 @@ annulé.)_
 - **R312** `[test]` `PATCH /admin/users/:id` avec `{ "role" }` (un rôle de R301 ; `custom` ou autre → 400) → 200 avec le compte à jour (`updatedAt` change). Compte inconnu → 404 `USER_NOT_FOUND`.
 - **R313** `[test]` **⚠ CHOIX** Un admin ne peut pas changer **son propre** rôle → 409 `CANNOT_CHANGE_OWN_ROLE` (sinon il pourrait se retirer ses droits et ne plus avoir aucun admin).
 - **R314** `[test]` **⚠ CHOIX** Passer un compte à `suspended` supprime toutes ses sessions (refresh tokens) : il est déconnecté partout. Ses access tokens sont refusés tout de suite (R305, R306).
-- **R315** `[test]` **⚠ CHOIX** Changer un rôle ne publie aucun événement et n'envoie aucun mail.
+- **R315** `[test]` **⚠ CHOIX** Changer un rôle publie `user.role_changed` (R171), seulement pour le flux en direct (section 17), et **n'envoie aucun mail**. _(Modifiée le 2026-11-25 : avant, aucun événement.)_
 
 ### Seed et configuration
 

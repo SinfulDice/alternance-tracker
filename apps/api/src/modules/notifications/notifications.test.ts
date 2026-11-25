@@ -88,6 +88,26 @@ describe('mails sent to the user', () => {
     }
   });
 
+  it('R136 R174: replaying a used refresh token sends the security alert', async () => {
+    const ana = await registerUser(app, { email: 'ana@example.com' });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const refresh = () =>
+      app.inject({
+        method: 'POST',
+        url: `${AUTH}/refresh`,
+        cookies: { refresh_token: ana.refreshToken },
+      });
+
+    expect((await refresh()).statusCode).toBe(200);
+    expect((await refresh()).statusCode).toBe(401); // the same token again: a replay
+
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({
+      to: 'ana@example.com',
+      subject: 'Alerte : une session a été fermée',
+    });
+  });
+
   it('R171: refused actions, refresh and logout send nothing', async () => {
     const ana = await registerUser(app, { email: 'ana@example.com' });
     await vi.waitFor(() => expect(sent).toHaveLength(1));

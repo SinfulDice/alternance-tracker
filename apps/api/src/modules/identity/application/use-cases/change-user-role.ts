@@ -12,9 +12,11 @@ import { changeRoleSchema, userIdParamsSchema } from '../identity.schemas.js';
 
 /**
  * Use case (SPEC R312-R315): an admin gives a role to an account.
- * No event, no mail (SPEC R315).
+ * Publishes `user.role_changed` for the live stream, but sends no mail (SPEC R315).
  */
-export function makeChangeUserRole(deps: Pick<IdentityDeps, 'users' | 'sessions' | 'clock'>) {
+export function makeChangeUserRole(
+  deps: Pick<IdentityDeps, 'users' | 'sessions' | 'clock' | 'events'>,
+) {
   return async function changeUserRole(
     actor: Actor,
     rawParams: unknown,
@@ -33,6 +35,7 @@ export function makeChangeUserRole(deps: Pick<IdentityDeps, 'users' | 'sessions'
     // SPEC R314: a suspended account is logged out everywhere. Its access
     // tokens are refused too, since the permissions are read at each request.
     if (isSuspended(user.permissions)) await deps.sessions.deleteAllForUser(user.id);
+    deps.events.publish('user.role_changed', { userId: user.id, role }); // SPEC R171, R315
     return user;
   };
 }

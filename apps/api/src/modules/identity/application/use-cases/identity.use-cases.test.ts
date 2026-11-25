@@ -116,19 +116,66 @@ describe('identity use cases (no database)', () => {
     expect(hasher.dummyHashCalls).toBe(1); // the unknown email spent time on a dummy hash
   });
 
-  it('R188 R131: refresh rotates the session: the old token works only once', async () => {
-    const { register, refreshSession, sessions } = setup();
+  it('R188 R131 R135: refresh rotates the token in the same family; the old one is kept, marked used', async () => {
+    const { register, refreshSession, sessions, clock } = setup();
     const { refreshToken } = await register(ANA);
 
     const next = await refreshSession(refreshToken);
 
     expect(next.refreshToken).not.toBe(refreshToken);
-    expect([...sessions.rows.values()].map((s) => s.tokenHash)).toEqual([
-      `fp(${next.refreshToken})`,
-    ]);
+    const [old, current] = [...sessions.rows.values()];
+    expect(old).toMatchObject({ tokenHash: `fp(${refreshToken})`, usedAt: clock.now() });
+    expect(current).toMatchObject({ tokenHash: `fp(${next.refreshToken})`, usedAt: null });
+    expect(current!.familyId).toBe(old!.familyId);
+  });
+
+  it('R188 R136: a used token comes back → REFRESH_TOKEN_REUSED, its family is deleted, an event is published', async () => {
+    const { register, login, refreshSession, sessions, events, clock } = setup();
+    const { refreshToken, user } = await register(ANA);
+    await login({ email: ANA.email, password: ANA.password }); // another device: another family
+    await refreshSession(refreshToken);
+    const before = events.published.length;
+
     await expect(refreshSession(refreshToken)).rejects.toMatchObject({
-      code: 'INVALID_REFRESH_TOKEN',
+      kind: 'unauthorized',
+      code: 'REFRESH_TOKEN_REUSED',
     });
+
+    expect(sessions.rows.size).toBe(1); // only the other device is left
+    expect(events.published.slice(before)).toEqual([
+      {
+        name: 'session.reuse_detected',
+        payload: { userId: user.id, email: user.email, name: user.name, at: clock.now() },
+      },
+    ]);
+  });
+
+  it('R188 R137: when the family was closed during the refresh, the new token does not survive', async () => {
+    const { register, refreshSession, sessions } = setup();
+    const { refreshToken } = await register(ANA);
+    // As in a race: a replay deletes the family right after our token was marked used.
+    const markUsed = sessions.markUsed;
+    sessions.markUsed = async (id, now) => {
+      const done = await markUsed(id, now);
+      const family = sessions.rows.get(id)!.familyId;
+      await sessions.deleteFamily(family);
+      return done;
+    };
+
+    await expect(refreshSession(refreshToken)).rejects.toMatchObject({
+      code: 'REFRESH_TOKEN_REUSED',
+    });
+    expect(sessions.rows.size).toBe(0);
+  });
+
+  it('R188 R138: a new session clears the expired tokens of the user', async () => {
+    const { register, login, sessions, clock } = setup();
+    await register(ANA);
+    clock.advance(8 * 24 * 60 * 60 * 1000); // 8 days: the first session (7 days) has expired
+
+    await login({ email: ANA.email, password: ANA.password });
+
+    expect(sessions.rows.size).toBe(1);
   });
 
   it('R188 R132 R184: a missing, unknown or expired refresh token gives 401', async () => {
@@ -144,7 +191,7 @@ describe('identity use cases (no database)', () => {
     });
   });
 
-  it('R188 R133: logout deletes the session of the token, and does nothing without one', async () => {
+  it('R188 R133: logout deletes the family of the token, and does nothing without one', async () => {
     const { register, login, logout, sessions } = setup();
     const first = await register(ANA);
     await login({ email: ANA.email, password: ANA.password });

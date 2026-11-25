@@ -16,6 +16,16 @@ export type AppEvents = {
   'user.logged_in': { userId: string; email: string; name: string; at: Date };
   /** PATCH /me succeeded (SPEC R143). `name` is the new name. */
   'user.updated': { userId: string; email: string; name: string };
+  /** An already used refresh token came back: its family was closed (SPEC R136). */
+  'session.reuse_detected': { userId: string; email: string; name: string; at: Date };
+  /** An admin gave a role to an account (SPEC R312). `userId`: the account changed. */
+  'user.role_changed': { userId: string; role: string };
+  /** A company was created (SPEC R70). */
+  'company.created': { userId: string; companyId: string; name: string };
+  /** A company was updated (SPEC R73). `name`: after the update. */
+  'company.updated': { userId: string; companyId: string; name: string };
+  /** A company was deleted (SPEC R76). */
+  'company.deleted': { userId: string; companyId: string; name: string };
 };
 
 export type EventName = keyof AppEvents;

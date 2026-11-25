@@ -19,7 +19,7 @@ import type {
  */
 const emitter = new EventEmitter();
 
-// Every app built by `buildApp` subscribes its listeners (3 per app today),
+// Every app built by `buildApp` subscribes its listeners (4 per app today, plus one per open live stream),
 // and tests build many apps: the default warning at 10 listeners would be noise.
 emitter.setMaxListeners(100);
 

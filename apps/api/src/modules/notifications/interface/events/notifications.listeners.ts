@@ -21,6 +21,11 @@ export function registerNotificationListeners(
     subscriber.subscribe('user.registered', useCases.sendWelcome, logFailure('user.registered')),
     subscriber.subscribe('user.logged_in', useCases.sendLoginAlert, logFailure('user.logged_in')),
     subscriber.subscribe('user.updated', useCases.sendProfileUpdated, logFailure('user.updated')),
+    subscriber.subscribe(
+      'session.reuse_detected',
+      useCases.sendReuseAlert,
+      logFailure('session.reuse_detected'),
+    ),
   ];
 
   // The bus lives as long as the process; an app that closes stops listening.

@@ -15,7 +15,8 @@ import type { CompaniesDeps } from '../companies.deps.js';
 export function makeUpdateCompany({
   companies,
   clock,
-}: Pick<CompaniesDeps, 'companies' | 'clock'>) {
+  events,
+}: Pick<CompaniesDeps, 'companies' | 'clock' | 'events'>) {
   return async function updateCompany(
     actor: Actor,
     rawParams: unknown,
@@ -36,6 +37,7 @@ export function makeUpdateCompany({
     if ((await companies.update(updated)) === DUPLICATE_NAME) {
       throw companyNameTaken(updated.name); // SPEC R39
     }
+    events.publish('company.updated', { userId, companyId: id, name: updated.name }); // SPEC R171
     return updated;
   };
 }

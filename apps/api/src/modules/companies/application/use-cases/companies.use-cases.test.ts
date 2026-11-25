@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeClock, sequentialIds } from '../../../../../test/fakes/clock-and-ids.js';
 import { inMemoryCompanyRepository } from '../../../../../test/fakes/in-memory-company.repository.js';
+import { recordingPublisher } from '../../../../../test/fakes/recording-publisher.js';
 import {
   ConflictError,
   ForbiddenError,
@@ -23,8 +24,9 @@ const BOB = { userId: 'user-bob', permissions: 7n };
 function setup() {
   const companies = inMemoryCompanyRepository();
   const clock = fakeClock('2026-11-25T10:00:00.000Z');
-  const useCases = makeCompaniesUseCases({ companies, ids: sequentialIds(), clock });
-  return { companies, clock, ...useCases };
+  const events = recordingPublisher();
+  const useCases = makeCompaniesUseCases({ companies, ids: sequentialIds(), clock, events });
+  return { companies, clock, events, ...useCases };
 }
 
 describe('companies use cases (no database)', () => {
@@ -156,5 +158,32 @@ describe('companies use cases (no database)', () => {
     await expect(listCompanies({ userId: ANA.userId, permissions: 0n }, {})).rejects.toBeInstanceOf(
       ForbiddenError,
     );
+  });
+
+  it('R188 R171: create, update and delete announce what happened, after it happened', async () => {
+    const { createCompany, updateCompany, deleteCompany, events } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+    await updateCompany(ANA, { id: acme.id }, { name: 'Acme Corp' });
+    await deleteCompany(ANA, { id: acme.id });
+
+    const payload = { userId: ANA.userId, companyId: acme.id };
+    expect(events.published).toEqual([
+      { name: 'company.created', payload: { ...payload, name: 'Acme' } },
+      { name: 'company.updated', payload: { ...payload, name: 'Acme Corp' } },
+      { name: 'company.deleted', payload: { ...payload, name: 'Acme Corp' } },
+    ]);
+  });
+
+  it('R171: a refused action publishes nothing', async () => {
+    const { createCompany, deleteCompany, events } = setup();
+    await createCompany(ANA, { name: 'Acme' });
+    events.published.length = 0;
+
+    await expect(createCompany(ANA, { name: 'ACME' })).rejects.toBeInstanceOf(ConflictError);
+    await expect(createCompany(ANA, { name: '' })).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      deleteCompany(BOB, { id: '00000000-0000-4000-8000-000000000001' }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(events.published).toEqual([]);
   });
 });

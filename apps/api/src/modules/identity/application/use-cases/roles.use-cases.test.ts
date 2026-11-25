@@ -171,7 +171,7 @@ describe('roles in the identity use cases (no database)', () => {
     expect(users.rows.get(admin.user.id)?.permissions).toBe(31n);
   });
 
-  it('R188 R314 R315: suspending closes every session of the account, and publishes nothing', async () => {
+  it('R188 R314 R315: suspending closes every session of the account, and publishes user.role_changed', async () => {
     const { changeUserRole, account, sessions, events } = setup();
     const admin = await account('admin', ROLES.admin);
     const ana = await account('ana');
@@ -182,6 +182,8 @@ describe('roles in the identity use cases (no database)', () => {
     const sessionsOf = (id: string) => [...sessions.rows.values()].filter((s) => s.userId === id);
     expect(sessionsOf(ana.user.id)).toEqual([]);
     expect(sessionsOf(admin.user.id)).toHaveLength(1); // the others are untouched
-    expect(events.published).toHaveLength(published);
+    expect(events.published.slice(published)).toEqual([
+      { name: 'user.role_changed', payload: { userId: ana.user.id, role: 'suspended' } },
+    ]);
   });
 });

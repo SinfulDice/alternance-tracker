@@ -19,6 +19,13 @@ export const invalidCredentials = () =>
 export const invalidRefreshToken = () =>
   new UnauthorizedError('INVALID_REFRESH_TOKEN', 'Missing, invalid or expired refresh token');
 
+/** SPEC R136: an already used refresh token came back. Its family is closed. */
+export const refreshTokenReused = () =>
+  new UnauthorizedError(
+    'REFRESH_TOKEN_REUSED',
+    'This refresh token was already used: the session was closed for safety, please log in again',
+  );
+
 /** SPEC R141. */
 export const invalidAccessToken = () =>
   new UnauthorizedError('INVALID_ACCESS_TOKEN', 'Missing, invalid or expired access token');

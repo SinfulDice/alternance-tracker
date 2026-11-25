@@ -8,12 +8,17 @@ export type SessionRepository = {
   insert(session: Session): Promise<void>;
   findByTokenHash(tokenHash: string): Promise<Session | null>;
   /**
-   * Deletes one session and says whether it was really there. If two requests
-   * use the same token at once, only one gets `true` (rotation, SPEC R131).
+   * Marks a session as used (SPEC R131) and says whether THIS call did it.
+   * If two requests use the same token at once, only one gets `true`; the
+   * other one is a replay (SPEC R137).
    */
-  delete(id: string): Promise<boolean>;
-  /** Does nothing when there is no such session (SPEC R133). */
-  deleteByTokenHash(tokenHash: string): Promise<void>;
+  markUsed(id: string, now: Date): Promise<boolean>;
+  /** Is this session still stored? (SPEC R137: was its family closed meanwhile?) */
+  exists(id: string): Promise<boolean>;
+  /** Deletes every token of a family: one device logged out (SPEC R133, R136). */
+  deleteFamily(familyId: string): Promise<void>;
   /** Logs a user out everywhere (SPEC R314). */
   deleteAllForUser(userId: string): Promise<void>;
+  /** Housekeeping (SPEC R138): removes the expired tokens of a user. */
+  deleteExpiredForUser(userId: string, now: Date): Promise<void>;
 };

@@ -7,7 +7,6 @@ import {
 } from '../../src/modules/identity/application/user.repository.js';
 import type { Session } from '../../src/modules/identity/domain/session.js';
 import type { PasswordHash, User } from '../../src/modules/identity/domain/user.js';
-import type { AppEvents, EventName, EventPublisher } from '../../src/shared/application/events.js';
 
 /** Fakes of the identity ports, in memory (SPEC R188). */
 
@@ -49,17 +48,28 @@ export function inMemorySessionRepository() {
     async findByTokenHash(tokenHash) {
       return [...rows.values()].find((session) => session.tokenHash === tokenHash) ?? null;
     },
-    async delete(id) {
-      return rows.delete(id);
+    async markUsed(id, now) {
+      const session = rows.get(id);
+      if (!session || session.usedAt !== null) return false;
+      rows.set(id, { ...session, usedAt: now });
+      return true;
     },
-    async deleteByTokenHash(tokenHash) {
+    async exists(id) {
+      return rows.has(id);
+    },
+    async deleteFamily(familyId) {
       for (const session of rows.values()) {
-        if (session.tokenHash === tokenHash) rows.delete(session.id);
+        if (session.familyId === familyId) rows.delete(session.id);
       }
     },
     async deleteAllForUser(userId) {
       for (const session of rows.values()) {
         if (session.userId === userId) rows.delete(session.id);
+      }
+    },
+    async deleteExpiredForUser(userId, now) {
+      for (const session of rows.values()) {
+        if (session.userId === userId && session.expiresAt <= now) rows.delete(session.id);
       }
     },
   };
@@ -96,13 +106,5 @@ export function fakeTokenGenerator(): TokenGenerator {
   };
 }
 
-/** An EventPublisher that only records what was published (SPEC R171). */
-export function recordingPublisher() {
-  const published: Array<{ [N in EventName]: { name: N; payload: AppEvents[N] } }[EventName]> = [];
-  const publisher: EventPublisher = {
-    publish(name, payload) {
-      published.push({ name, payload } as (typeof published)[number]);
-    },
-  };
-  return { ...publisher, published };
-}
+// Kept here too, for the files that already import it from this one.
+export { recordingPublisher } from './recording-publisher.js';

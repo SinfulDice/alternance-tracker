@@ -49,4 +49,18 @@ describe('notifications use cases (no SMTP)', () => {
     expect(sent[0]!.subject).toBe('Ton profil a été modifié');
     expect(sent[0]!.text).toContain('Ton nom est maintenant : Ana Martin.');
   });
+
+  it('R188 R174 R136: sendReuseAlert says a session was closed, with the Paris time and the advice', async () => {
+    const { sendReuseAlert, sent } = setup();
+
+    await sendReuseAlert({ ...ANA, at: new Date('2026-11-18T13:05:00Z') });
+
+    expect(sent[0]).toMatchObject({
+      to: 'ana@example.com',
+      subject: 'Alerte : une session a été fermée',
+    });
+    expect(sent[0]!.text).toContain('mercredi 18 novembre 2026 à 14:05');
+    expect(sent[0]!.text).toContain('un ancien jeton de connexion a été réutilisé');
+    expect(sent[0]!.text).toContain("Si ce n'est pas toi, change ton mot de passe.");
+  });
 });

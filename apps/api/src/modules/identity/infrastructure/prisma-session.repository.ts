@@ -15,18 +15,30 @@ export const prismaSessionRepository = {
     return prisma.refreshToken.findUnique({ where: { tokenHash } });
   },
 
-  // `deleteMany` (unlike `delete`) does not fail when the row is already gone:
-  // it returns how many rows it removed (SPEC R131).
-  async delete(id) {
-    const { count } = await prisma.refreshToken.deleteMany({ where: { id } });
+  // One single UPDATE ... WHERE used_at IS NULL: the database does it for one
+  // request at a time, so when two requests race, only one changes the row.
+  // `updateMany` says how many rows it changed (SPEC R137).
+  async markUsed(id, now) {
+    const { count } = await prisma.refreshToken.updateMany({
+      where: { id, usedAt: null },
+      data: { usedAt: now },
+    });
     return count === 1;
   },
 
-  async deleteByTokenHash(tokenHash) {
-    await prisma.refreshToken.deleteMany({ where: { tokenHash } });
+  async exists(id) {
+    return (await prisma.refreshToken.count({ where: { id } })) === 1;
+  },
+
+  async deleteFamily(familyId) {
+    await prisma.refreshToken.deleteMany({ where: { familyId } });
   },
 
   async deleteAllForUser(userId) {
     await prisma.refreshToken.deleteMany({ where: { userId } });
+  },
+
+  async deleteExpiredForUser(userId, now) {
+    await prisma.refreshToken.deleteMany({ where: { userId, expiresAt: { lte: now } } });
   },
 } satisfies SessionRepository;

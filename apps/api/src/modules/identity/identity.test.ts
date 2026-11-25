@@ -304,13 +304,18 @@ describe('POST /auth/refresh', () => {
     expect((await getMe(`Bearer ${body.accessToken}`)).statusCode).toBe(200);
   });
 
-  it('R131: rotation, the old refresh token works only once, the new one works', async () => {
+  it('R131: rotation, the old token is kept but marked used, the new one works', async () => {
     const ana = await registerUser(app);
     const first = await withCookie('refresh', ana.refreshToken);
     const newToken = refreshCookieOf(first)!.value;
 
-    expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'INVALID_REFRESH_TOKEN'); // reused
-    expect((await withCookie('refresh', newToken)).statusCode).toBe(200);
+    const old = await prisma.refreshToken.findUniqueOrThrow({
+      where: { tokenHash: sha256(ana.refreshToken) },
+    });
+    expect(old.usedAt).toBeInstanceOf(Date);
+    const second = await withCookie('refresh', newToken);
+    expect(second.statusCode).toBe(200);
+    expect((await withCookie('refresh', refreshCookieOf(second)!.value)).statusCode).toBe(200);
   });
 
   it('R132: no cookie, an unknown cookie or an expired one get 401 INVALID_REFRESH_TOKEN', async () => {
@@ -320,6 +325,83 @@ describe('POST /auth/refresh', () => {
     expectUnauthorized(await withCookie('refresh'), 'INVALID_REFRESH_TOKEN');
     expectUnauthorized(await withCookie('refresh', 'not-a-real-token'), 'INVALID_REFRESH_TOKEN');
     expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'INVALID_REFRESH_TOKEN'); // expired
+  });
+});
+
+describe('refresh token families and replay (course: Authentication)', () => {
+  /** Refreshes with `token` and returns the next token. */
+  async function next(token: string): Promise<string> {
+    const response = await withCookie('refresh', token);
+    expect(response.statusCode).toBe(200);
+    return refreshCookieOf(response)!.value;
+  }
+
+  it('R135: a login opens a family; every refresh stays in it', async () => {
+    const ana = await registerUser(app);
+    await next(await next(ana.refreshToken));
+
+    const rows = await prisma.refreshToken.findMany({ orderBy: { createdAt: 'asc' } });
+    expect(rows).toHaveLength(3);
+    expect(new Set(rows.map((row) => row.familyId)).size).toBe(1);
+    expect(rows[0]!.familyId).toBe(rows[0]!.id); // the family takes the id of its first token
+    expect(rows.map((row) => row.usedAt === null)).toEqual([false, false, true]);
+  });
+
+  it('R136: replaying a used token → 401 REFRESH_TOKEN_REUSED and its whole family is closed', async () => {
+    const ana = await registerUser(app);
+    const current = await next(ana.refreshToken);
+
+    // Someone (a thief, or the real user with an old copy) sends the first token again.
+    expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'REFRESH_TOKEN_REUSED');
+    expect(await prisma.refreshToken.count()).toBe(0);
+    // The holder of the current token is logged out too: we cannot tell who is the thief.
+    expectUnauthorized(await withCookie('refresh', current), 'INVALID_REFRESH_TOKEN');
+  });
+
+  it('R136: the other families (other devices) are not touched', async () => {
+    const laptop = await registerUser(app, { email: 'ana@example.com' });
+    const phone = refreshCookieOf(
+      await login({ email: 'ana@example.com', password: laptop.password }),
+    )!.value;
+    await next(laptop.refreshToken);
+
+    expectUnauthorized(await withCookie('refresh', laptop.refreshToken), 'REFRESH_TOKEN_REUSED');
+
+    expect((await withCookie('refresh', phone)).statusCode).toBe(200);
+  });
+
+  it('R136: order of the checks: a used AND expired token is still a replay', async () => {
+    const ana = await registerUser(app);
+    await next(ana.refreshToken);
+    await prisma.refreshToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+
+    expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'REFRESH_TOKEN_REUSED');
+  });
+
+  it('R137: two refreshes at once with one token: a REFRESH_TOKEN_REUSED, and no token of the family survives', async () => {
+    const ana = await registerUser(app);
+    const responses = await Promise.all([
+      withCookie('refresh', ana.refreshToken),
+      withCookie('refresh', ana.refreshToken),
+    ]);
+
+    // Which one wins depends on timing; at least one is refused as a replay.
+    const codes = responses.map((response) => response.json().code);
+    expect(codes).toContain('REFRESH_TOKEN_REUSED');
+    // Strict, as in the course: even a token the winner may have received is gone (no grace delay).
+    expect(await prisma.refreshToken.count()).toBe(0);
+  });
+
+  it('R138: logging in removes the expired tokens of the user, not the others', async () => {
+    const ana = await registerUser(app, { email: 'ana@example.com' });
+    const bob = await registerUser(app, { email: 'bob@example.com' });
+    await prisma.refreshToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+
+    await login({ email: 'ana@example.com', password: ana.password });
+
+    const rows = await prisma.refreshToken.findMany();
+    expect(rows.filter((row) => row.userId === ana.user.id)).toHaveLength(1); // only the new one
+    expect(rows.filter((row) => row.userId === bob.user.id)).toHaveLength(1); // untouched
   });
 });
 
@@ -337,6 +419,16 @@ describe('POST /auth/logout', () => {
     expectUnauthorized(await withCookie('refresh', ana.refreshToken), 'INVALID_REFRESH_TOKEN');
   });
 
+  it('R133 R135: logout closes the whole family, including the used tokens', async () => {
+    const ana = await registerUser(app);
+    const current = refreshCookieOf(await withCookie('refresh', ana.refreshToken))!.value;
+    expect(await prisma.refreshToken.count()).toBe(2);
+
+    await withCookie('logout', current);
+
+    expect(await prisma.refreshToken.count()).toBe(0);
+  });
+
   it('R133: without a cookie or with an unknown one, the same 200 answer', async () => {
     for (const response of [await withCookie('logout'), await withCookie('logout', 'unknown')]) {
       expect(response.statusCode).toBe(200);
@@ -344,7 +436,7 @@ describe('POST /auth/logout', () => {
     }
   });
 
-  it('R134: each login is its own session, logout only closes the session of its cookie', async () => {
+  it('R134 R135: each login is its own family, logout only closes the family of its cookie', async () => {
     const laptop = await registerUser(app, { email: 'ana@example.com' });
     const phoneLogin = await login({ email: 'ana@example.com', password: laptop.password });
     const phoneToken = refreshCookieOf(phoneLogin)!.value;

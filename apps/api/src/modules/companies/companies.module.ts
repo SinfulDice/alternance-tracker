@@ -1,3 +1,4 @@
+import { eventBus } from '../../shared/infrastructure/events/bus.js';
 import { systemClock } from '../../shared/infrastructure/system-clock.js';
 import { uuidGenerator } from '../../shared/infrastructure/uuid-generator.js';
 import type { CompaniesDeps } from './application/companies.deps.js';
@@ -16,6 +17,7 @@ export function companiesModule(overrides: Partial<CompaniesDeps> = {}) {
     companies: prismaCompanyRepository,
     ids: uuidGenerator,
     clock: systemClock,
+    events: eventBus,
     ...overrides,
   });
   return { routes: companiesRoutes(useCases) };
