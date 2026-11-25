@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { prisma } from '../src/shared/db/prisma.js';
-import type { Mail, Mailer } from '../src/shared/mail/mailer.js';
+import type { Mail, Mailer } from '../src/modules/notifications/application/mailer.js';
+import { prisma } from '../src/shared/infrastructure/db/prisma.js';
 
 /** A well-formed id that matches no row. */
 export const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';

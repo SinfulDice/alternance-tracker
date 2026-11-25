@@ -1,53 +1,144 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const PRISMA_CLIENT_MESSAGE =
-  'Only *.repository.ts files may use the Prisma client (SPEC R12). Call a service or a repository instead.';
-const FOREIGN_REPOSITORY_MESSAGE =
-  "Never import another module's repository (SPEC R13). Import its service instead.";
-const ERRORS_MESSAGE =
-  'Only *.service.ts files throw API errors (SPEC R38). Let the service decide and throw.';
-const RESPONSES_MESSAGE =
-  'Only *.controller.ts files send success responses (SPEC R37). Return plain data instead.';
-const NOTIFICATIONS_MESSAGE =
-  'Only app.ts imports the notifications module (SPEC R173). Publish an event instead.';
+// --- API architecture rules (SPEC R12, R13, R17, R37, R38, R173) ---
+//
+// The API is split into modules (`src/modules/<name>/`) plus `src/shared/`,
+// and each of them into four layers: domain, application, infrastructure,
+// interface (SPEC R11). The rules below are all built with ESLint's
+// `no-restricted-imports`: for each kind of file, the list of imports it must NOT have.
+// They are checked by `apps/api/src/shared/lint-rules.test.ts`.
 
-// R12: the `prisma` client object must not be imported...
-const noPrismaClient = {
-  group: ['**/shared/db/prisma.js', '**/generated/prisma/**'],
-  message: PRISMA_CLIENT_MESSAGE,
+const API = 'apps/api/src';
+const LAYERS = ['domain', 'application', 'infrastructure', 'interface'];
+
+/** The module folders, read from the disk: a new module gets the rules at once. */
+const MODULES = readdirSync(join(import.meta.dirname, API, 'modules'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+/**
+ * R12, the dependency rule: what each layer must not import. Imports point to
+ * the centre: interface/infrastructure → application → domain.
+ */
+const FORBIDDEN_LAYERS = {
+  domain: ['application', 'infrastructure', 'interface'],
+  application: ['infrastructure', 'interface'],
+  infrastructure: ['interface'],
+  interface: ['infrastructure'],
 };
-// R13: ...and a repository must not be imported from outside its own folder
-// (inside a module, its own repository is imported as './x.repository.js').
-const noForeignRepository = {
-  group: ['../**/*.repository.js', '../**/*.repository'],
-  message: FOREIGN_REPOSITORY_MESSAGE,
+const layerRule = (layer) => ({
+  regex: `(^|/)(${FORBIDDEN_LAYERS[layer].join('|')})/`,
+  message: `A ${layer}/ file must not import ${FORBIDDEN_LAYERS[layer].join('/, ')}/ (SPEC R12: imports point to the domain).`,
+});
+// R12 + R18: only the composition files (`*.module.ts`, `app.ts`) assemble the layers.
+const noComposition = {
+  regex: '\\.module\\.js$|(^|/)app\\.js$',
+  message: 'Only app.ts and server.ts import a *.module.ts or app.ts (SPEC R12, R18).',
 };
-// R38: the error classes of shared/http/errors.ts are only thrown by services.
-// Importing only a TYPE from it is fine: a type cannot throw anything.
-const noErrors = {
-  regex: '(^|/)http/errors\\.js$|^\\./errors\\.js$',
-  allowTypeImports: true,
-  message: ERRORS_MESSAGE,
+
+// R17: each technical tool stays in its layer.
+const noInfrastructureTools = {
+  regex:
+    '^@prisma/|(^|/)generated/prisma/|(^|/)db/prisma\\.js$|^argon2$|^nodemailer$|^node:events$|(^|/)config/env\\.js$',
+  message:
+    'Prisma, argon2, nodemailer, node:events and the config are only used in infrastructure/ (SPEC R17). Declare a port instead.',
 };
-// R37: success responses are only built by controllers.
-const noResponses = {
-  regex: '(^|/)responses\\.js$',
-  message: RESPONSES_MESSAGE,
+const noFastify = {
+  regex: '^fastify$|^@fastify/',
+  message: 'Fastify is only used in interface/ (SPEC R17).',
+};
+
+// R13: a module never imports another module; shared/ never imports a module.
+// (notifications is left out here: R173 below gives it its own message.)
+const noOtherModule = (owner) => ({
+  regex: `(^|/)(${MODULES.filter((name) => name !== owner && name !== 'notifications').join('|')})/`,
+  message: 'A module never imports another module (SPEC R13): app.ts assembles them.',
+});
+const noModuleFromShared = {
+  regex: '(^|/)modules/',
+  message: 'shared/ never imports a module (SPEC R13).',
 };
 
 // R173: the notifications module is plugged in once, in app.ts. The others
-// talk to it only through events. (Its own files import './notifications.x.js',
-// with no "/" before "notifications", so they are not caught.)
+// talk to it only through events.
 const noNotifications = {
   regex: '(^|/)notifications/',
-  message: NOTIFICATIONS_MESSAGE,
+  message: 'Only app.ts imports the notifications module (SPEC R173). Publish an event instead.',
 };
 
-/** Builds the rule: forbids the given import patterns. */
-const forbid = (...patterns) => ({ 'no-restricted-imports': ['error', { patterns }] });
+// R37: success responses are only built by controllers.
+const noResponses = {
+  regex: '(^|/)responses\\.js$',
+  message:
+    'Only *.controller.ts files send success responses (SPEC R37). Return plain data instead.',
+};
+
+// R38: business errors are only created in domain/ and application/
+// (`shared/domain/errors.ts` and each module's `domain/*.errors.ts`).
+// Importing only a TYPE is fine: a type cannot throw anything.
+const noErrors = {
+  regex: '(^|/)domain/errors\\.js$|\\.errors\\.js$',
+  allowTypeImports: true,
+  message:
+    'Only domain/ and application/ files create business errors (SPEC R38). Let a use case decide and throw.',
+};
+
+/**
+ * The full list of forbidden imports for one kind of API file.
+ * `owner`: the module name, or 'shared'. `layer`: one of LAYERS, if any.
+ */
+function apiRules({ owner, layer, controller = false, errorHandler = false, isApp = false }) {
+  const patterns = [];
+  if (layer) patterns.push(layerRule(layer), noComposition);
+  if (layer && layer !== 'infrastructure') patterns.push(noInfrastructureTools);
+  if (layer && layer !== 'interface') patterns.push(noFastify);
+  if (owner === 'shared') patterns.push(noModuleFromShared);
+  else if (owner) patterns.push(noOtherModule(owner));
+  if (owner !== 'notifications' && !isApp) patterns.push(noNotifications);
+  if (!controller) patterns.push(noResponses);
+  if (layer !== 'domain' && layer !== 'application' && !errorHandler) patterns.push(noErrors);
+  return { 'no-restricted-imports': ['error', { patterns }] };
+}
+
+const folderOf = (owner) => (owner === 'shared' ? `${API}/shared` : `${API}/modules/${owner}`);
+
+/**
+ * One ESLint block per (module, layer), then the special files. ESLint
+ * applies every block whose `files` match, the LATER ones winning: so the
+ * most specific blocks come last.
+ */
+const apiArchitectureBlocks = [
+  // Any other API file (server.ts, jobs/...): the rules that hold everywhere.
+  { files: ['apps/api/**/*.ts'], rules: apiRules({}) },
+
+  ...[...MODULES, 'shared'].flatMap((owner) => [
+    ...LAYERS.map((layer) => ({
+      files: [`${folderOf(owner)}/${layer}/**/*.ts`],
+      rules: apiRules({ owner, layer }),
+    })),
+    // Controllers send the successes (SPEC R37).
+    {
+      files: [`${folderOf(owner)}/interface/http/*.controller.ts`],
+      rules: apiRules({ owner, layer: 'interface', controller: true }),
+    },
+    // The composition file of a module: it may import every layer of its own module.
+    { files: [`${folderOf(owner)}/*.module.ts`], rules: apiRules({ owner }) },
+  ]),
+
+  // The central handler recognises our errors to translate them (R38), and
+  // creates the ones no use case can see (R33-R35).
+  {
+    files: [`${API}/shared/interface/http/error-handler.ts`],
+    rules: apiRules({ owner: 'shared', layer: 'interface', errorHandler: true }),
+  },
+  // The composition root: assembles every module, notifications included (R173).
+  { files: [`${API}/app.ts`], rules: apiRules({ isApp: true }) },
+];
 
 export default tseslint.config(
   {
@@ -64,46 +155,18 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
 
   // --- API (Node.js) ---
-  // ESLint applies every block whose `files` match, the later ones winning:
-  // each layer gets the list of what it must NOT import.
   {
     files: ['apps/api/**/*.ts'],
     languageOptions: { globals: globals.node },
-    rules: forbid(noPrismaClient, noForeignRepository, noErrors, noResponses, noNotifications),
   },
+  ...apiArchitectureBlocks,
   {
-    // app.ts plugs the notifications module in (SPEC R173): the one file allowed to.
-    files: ['apps/api/src/app.ts'],
-    rules: forbid(noPrismaClient, noForeignRepository, noErrors, noResponses),
-  },
-  {
-    // Repositories are the one place allowed to use the Prisma client.
-    files: ['apps/api/src/**/*.repository.ts'],
-    rules: forbid(noForeignRepository, noErrors, noResponses, noNotifications),
-  },
-  {
-    // Services, and the two places that build errors for them, throw the errors (SPEC R38):
-    // - parse-input.ts: the validation helper the services call;
-    // - error-handler.ts: recognises our errors, and handles what no service sees (R33-R35).
+    // Tooling outside the layers (SPEC R12, R17 exceptions): server start and
+    // shutdown, tests (they may look into the database to check what was
+    // really stored, and build fakes of any layer), seed, test helpers.
     files: [
-      'apps/api/src/**/*.service.ts',
-      'apps/api/src/shared/validation/parse-input.ts',
-      'apps/api/src/shared/http/error-handler.ts',
-    ],
-    rules: forbid(noPrismaClient, noForeignRepository, noResponses, noNotifications),
-  },
-  {
-    // Controllers send the successes (SPEC R37).
-    files: ['apps/api/src/**/*.controller.ts', 'apps/api/src/shared/http/responses.ts'],
-    rules: forbid(noPrismaClient, noForeignRepository, noErrors, noNotifications),
-  },
-  {
-    // Infrastructure and tooling: database setup, server shutdown, tests, seed.
-    files: [
-      'apps/api/src/shared/db/**',
       'apps/api/src/server.ts',
       'apps/api/test/**',
-      // Tests may look into the database to check what was really stored (SPEC R12 exception).
       'apps/api/src/**/*.test.ts',
       'apps/api/prisma/**',
     ],

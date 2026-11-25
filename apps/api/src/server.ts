@@ -1,6 +1,6 @@
 import { buildApp } from './app.js';
-import { config } from './shared/config/env.js';
-import { disconnectDatabase } from './shared/db/prisma.js';
+import { config } from './shared/infrastructure/config/env.js';
+import { disconnectDatabase } from './shared/infrastructure/db/prisma.js';
 
 // Entry point: builds the app and starts listening.
 const app = buildApp();
