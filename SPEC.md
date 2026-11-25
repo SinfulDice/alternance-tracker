@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. Section 15 (cœur métier) et règles marquées « modifiée le 2026-11-25 : cœur métier » **à valider**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -17,10 +17,12 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
 **Étape en cours (2026-11-25, consigne du cours)** : passage de tout le code de l'API en **clean architecture** (sections 3 et 14), sans changer le comportement de l'API. Faits : événements et mails (section 13), authentification JWT et isolation des données (section 11), format des réponses (section 5).
 
-**Plus tard (pas codé maintenant)** : contacts, offres, candidatures + machine à états
+**Lot suivant (2026-11-25, à valider)** : le cœur métier (section 15) : contacts, offres, candidatures
+et leur machine à états avec historique, entretiens, relances (avec un mail le jour J), documents,
+statistiques, tâches planifiées.
 
-- historique, entretiens, relances planifiées, documents, stats, import via extension Chrome + Ollama,
-  récap Discord/email, export .ics, front React (kanban, page « Aujourd'hui »), PWA.
+**Plus tard (pas codé maintenant)** : import via extension Chrome + Ollama, récap quotidien
+Discord/email, export .ics, front React (kanban, page « Aujourd'hui »), PWA.
 
 ## 2. Stack et outillage
 
@@ -83,26 +85,43 @@ jamais renvoyée au client**.
 - **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "code", "message", "fields"?, "details"? }` (à plat, sans enveloppe) : `code` est le **code stable** en majuscules pour les programmes (R31, ex. `COMPANY_NOT_FOUND`), `message` une phrase en anglais pour les humains, `fields` les erreurs par champ (R32), `details` un contexte métier sans risque (R27). Le statut HTTP n'est pas dans le corps (le cours : « on ne le met pas dans la réponse »). _(Modifiée le 2026-11-25 : support de cours « Gestion des erreurs ».)_
 - **R31** `[test]` Les `code` d'erreur sont **précis** (un par cas). Liste complète :
 
-  | `code`                   | HTTP | Quand                                                            |
-  | ------------------------ | ---- | ---------------------------------------------------------------- |
-  | `VALIDATION_ERROR`       | 400  | données envoyées invalides (corps, paramètres d'URL, query)      |
-  | `BAD_REQUEST`            | 400  | requête illisible avant notre code (JSON mal formé…), R35        |
-  | `INVALID_CREDENTIALS`    | 401  | login : email inconnu ou mauvais mot de passe (R124)             |
-  | `INVALID_ACCESS_TOKEN`   | 401  | access token absent, mal formé, faux ou expiré (R141)            |
-  | `INVALID_REFRESH_TOKEN`  | 401  | cookie de refresh absent, inconnu ou expiré (R132)               |
-  | `REFRESH_TOKEN_REUSED`   | 401  | refresh token déjà utilisé : rejeu, la famille est fermée (R136) |
-  | `ACCOUNT_NOT_FOUND`      | 401  | jeton valide mais le compte n'existe plus                        |
-  | `PERMISSION_DENIED`      | 403  | le rôle n'a pas la permission demandée (R308)                    |
-  | `ACCOUNT_SUSPENDED`      | 403  | compte suspendu (R306, R307)                                     |
-  | `COMPANY_NOT_FOUND`      | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)     |
-  | `ROUTE_NOT_FOUND`        | 404  | URL inconnue (R34)                                               |
-  | `USER_NOT_FOUND`         | 404  | `PATCH /admin/users/:id` d'un compte inconnu (R312)              |
-  | `EMAIL_ALREADY_USED`     | 409  | inscription avec un email déjà pris (R122)                       |
-  | `COMPANY_NAME_TAKEN`     | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)             |
-  | `CANNOT_CHANGE_OWN_ROLE` | 409  | un admin change son propre rôle (R313)                           |
-  | `REQUEST_ERROR`          | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35  |
-  | `INTERNAL_ERROR`         | 500  | bug ou panne imprévue (R33)                                      |
-  | `DATABASE_UNAVAILABLE`   | 503  | la base ne répond pas (R51)                                      |
+  | `code`                      | HTTP | Quand                                                                  |
+  | --------------------------- | ---- | ---------------------------------------------------------------------- |
+  | `VALIDATION_ERROR`          | 400  | données envoyées invalides (corps, paramètres d'URL, query)            |
+  | `BAD_REQUEST`               | 400  | requête illisible avant notre code (JSON mal formé…), R35              |
+  | `INVALID_CREDENTIALS`       | 401  | login : email inconnu ou mauvais mot de passe (R124)                   |
+  | `INVALID_ACCESS_TOKEN`      | 401  | access token absent, mal formé, faux ou expiré (R141)                  |
+  | `INVALID_REFRESH_TOKEN`     | 401  | cookie de refresh absent, inconnu ou expiré (R132)                     |
+  | `REFRESH_TOKEN_REUSED`      | 401  | refresh token déjà utilisé : rejeu, la famille est fermée (R136)       |
+  | `ACCOUNT_NOT_FOUND`         | 401  | jeton valide mais le compte n'existe plus                              |
+  | `PERMISSION_DENIED`         | 403  | le rôle n'a pas la permission demandée (R308)                          |
+  | `ACCOUNT_SUSPENDED`         | 403  | compte suspendu (R306, R307)                                           |
+  | `COMPANY_NOT_FOUND`         | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)           |
+  | `ROUTE_NOT_FOUND`           | 404  | URL inconnue (R34)                                                     |
+  | `USER_NOT_FOUND`            | 404  | `PATCH /admin/users/:id` d'un compte inconnu (R312)                    |
+  | `EMAIL_ALREADY_USED`        | 409  | inscription avec un email déjà pris (R122)                             |
+  | `COMPANY_NAME_TAKEN`        | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)                   |
+  | `CANNOT_CHANGE_OWN_ROLE`    | 409  | un admin change son propre rôle (R313)                                 |
+  | `REQUEST_ERROR`             | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35        |
+  | `INTERNAL_ERROR`            | 500  | bug ou panne imprévue (R33)                                            |
+  | `DATABASE_UNAVAILABLE`      | 503  | la base ne répond pas (R51)                                            |
+  | `UNSUPPORTED_FILE`          | 400  | document qui n'est ni un PDF ni un DOCX (R271)                         |
+  | `CONTACT_NOT_FOUND`         | 404  | contact inexistant ou d'un autre utilisateur (R211)                    |
+  | `OFFER_NOT_FOUND`           | 404  | offre inexistante ou d'un autre utilisateur (R223)                     |
+  | `APPLICATION_NOT_FOUND`     | 404  | candidature inexistante ou d'un autre utilisateur (R233)               |
+  | `INTERVIEW_NOT_FOUND`       | 404  | entretien inexistant ou d'un autre utilisateur (R251)                  |
+  | `REMINDER_NOT_FOUND`        | 404  | relance inexistante ou d'un autre utilisateur (R262)                   |
+  | `DOCUMENT_NOT_FOUND`        | 404  | document inexistant, d'un autre utilisateur, ou pas joint (R273, R275) |
+  | `COMPANY_IN_USE`            | 409  | entreprise qui a des offres ou des candidatures (R213)                 |
+  | `CONTACT_IN_USE`            | 409  | contact noté sur une candidature (R212)                                |
+  | `OFFER_IN_USE`              | 409  | offre qui a une candidature (R223)                                     |
+  | `DOCUMENT_IN_USE`           | 409  | document joint à une candidature (R274)                                |
+  | `OFFER_ALREADY_APPLIED`     | 409  | deuxième candidature pour la même offre (R232)                         |
+  | `INVALID_STATUS_TRANSITION` | 409  | passage de statut interdit (R242)                                      |
+  | `NOTHING_TO_UNDO`           | 409  | aucun changement de statut à annuler (R246)                            |
+  | `DOCUMENT_ALREADY_ATTACHED` | 409  | document déjà joint à cette candidature (R275)                         |
+
+  _(Lignes `UNSUPPORTED_FILE` à `DOCUMENT_ALREADY_ATTACHED` ajoutées le 2026-11-25 : cœur métier.)_
 
   Un nouveau cas d'erreur = une nouvelle ligne ici, avant le code.
 
@@ -161,7 +180,7 @@ jamais renvoyée au client**.
 - **R73** `[test]` `PATCH /companies/:id` modifie seulement les champs envoyés et renvoie 200 avec l'entreprise à jour dans `data` ; `updatedAt` change. 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R74** `[test]` `PATCH` avec un corps vide (`{}`) → 400.
 - **R75** `[test]` `PATCH` peut remettre un champ facultatif à vide en envoyant `null`.
-- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 200 avec `data: { "deleted": true }` (R29) ; 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(204 remplacé par 200 le 2026-11-18.)_ (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
+- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 200 avec `data: { "deleted": true }` (R29) ; 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(204 remplacé par 200 le 2026-11-18.)_ Une entreprise qui a des offres ou des candidatures ne peut pas être supprimée : voir R213. _(Modifiée le 2026-11-25 : cœur métier.)_
 - **R77** `[test]` `GET /companies` renvoie la liste paginée (R40–R43).
 - **R78** `[test]` **⚠ CHOIX** La liste est triée par `name` de A à Z (puis par `id` pour un ordre stable).
 - **R79** `[test]` `?city=` filtre sur la ville exacte, sans tenir compte des majuscules (`bordeaux` trouve `Bordeaux`).
@@ -174,7 +193,7 @@ jamais renvoyée au client**.
 
 ## 9. Autres modules, docs, seed
 
-- **R90** `[manuel]` Les modules `offers`, `applications`, `interviews`, `reminders`, `documents`, `insights` contiennent seulement un `README.md` (responsabilité, entités, futures routes). Aucun code.
+- **R90** `[manuel]` Chaque module a un `README.md` (responsabilité, entités, routes, dépendances). _(Modifiée le 2026-11-25 : cœur métier ; avant, les modules futurs n'avaient qu'un README.)_
 - **R91** `[manuel]` `docs/domain.md` décrit les entités, leurs relations et la future machine à états des candidatures ; `docs/roadmap.md` liste les étapes futures.
 - **R92** `[manuel]` `pnpm db:seed` insère quelques entreprises bordelaises fictives, appartenant au compte de démo (R160) ; le relancer ne crée pas de doublons.
 - **R93** `[manuel]` `CLAUDE.md` à la racine suffit pour reprendre le projet sans cette conversation, et contient la section « Règles front » recopiée telle quelle.
@@ -259,9 +278,8 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 
 ## 12. Décisions reportées (à trancher plus tard, notées ici pour ne pas les oublier)
 
-- Suppression d'une entreprise liée à des candidatures (voir R76).
 - Auth, plus tard : changer d'email ou de mot de passe, supprimer son compte, limiter les tentatives de connexion (anti force brute), détecter la réutilisation d'un refresh token volé (fermer alors toutes les sessions), CORS avec cookies quand le front appellera l'API.
-- Module `offers` : un CRUD complet existe sur la branche `claude/vigilant-hypatia-g3t4j8` (session cloud du 2026-11-16, jamais validé). Écrit avant l'auth : ses numéros de règles (R110–R129) entrent en collision, les offres n'ont pas de `userId`, sa migration est datée d'avant celle d'`identity`. À porter sur `main` quand le cours arrivera aux offres (règles renumérotées, `userId`, nouveau format R29–R39).
+- Module `offers` : la branche `claude/vigilant-hypatia-g3t4j8` (2026-11-16, jamais validée) n'est pas reprise : le module est réécrit d'après la section 15. Elle peut être supprimée.
 
 ## 13. Événements et mails _(étape du cours, validée le 2026-11-18)_
 
@@ -340,6 +358,126 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 
 - **R188** `[test]` Chaque cas d'usage a au moins un test **unitaire sans base de données** : il reçoit des adaptateurs **en mémoire** (faux repository, fausse horloge, faux générateur d'ids, faux hasher…) rangés dans `test/fakes/`. Les noms de ces tests citent la règle métier vérifiée (ex. `R66`) et `R188`.
 - **R189** `[test]` Les tests HTTP existants (R15–R179) passent **sans changer ce qu'ils vérifient** : c'est la preuve que le passage en clean architecture n'a pas changé le comportement de l'API. Seuls leurs imports et les tests des règles d'architecture (`[lint]`) sont adaptés. _(Le 2026-11-25, le passage au format du cours (section 5) change ensuite volontairement ce qu'ils vérifient sur le format.)_
+
+## 15. Cœur métier : contacts, offres, candidatures, entretiens, relances, documents, statistiques _(ajoutée le 2026-11-25 : à valider)_
+
+Décisions prises avec l'auteur le 2026-11-25 : tout le cœur d'un coup ; retour arrière possible vers le
+statut précédent ; une entreprise qui a des offres ou des candidatures ne se supprime pas (409) ; vrais
+fichiers sur disque pour les documents ; `no_response` automatique après 21 jours ; un entretien fait
+passer la candidature à `interview` par un événement ; une relance vise une candidature ou une
+entreprise ; suppressions prudentes ; les trois statistiques ; un mail le jour d'une relance.
+Le reste (marqué **⚠ CHOIX**) est proposé par Claude.
+
+### Règles communes
+
+- **R200** `[manuel]` Chaque nouveau module suit les sections 3 et 14 : 4 couches, entités `Readonly`, objets valeur brandés, factories `makeX(deps)`, ids et dates par `IdGenerator` et `Clock`, faux adaptateurs en mémoire et tests unitaires (R188). Les `README.md` des modules décrivent ce qui est codé.
+- **R201** `[test]` Isolation (R150–R153) : chaque nouvelle table a un `userId`. L'objet d'un autre utilisateur donne 404 avec son propre `code`. Un id d'un autre utilisateur envoyé dans un corps (`companyId`, `offerId`, `contactId`, `applicationId`, `documentId`) donne 404 avec le `code` de l'objet visé (ex. `COMPANY_NOT_FOUND`).
+- **R202** `[lint]` Un module qui a besoin d'un autre déclare un **port** dans son `application/` (ex. `CompanyLookup` dans `offers`) ; `app.ts` le branche sur l'adaptateur de l'autre module (R13). Aucun import entre modules.
+- **R203** `[test]` Mêmes conventions que `companies` pour toutes les nouvelles routes : champ inconnu → 400 (R67, y compris `id`, `userId`, les dates gérées par le serveur et `status`) ; `:id` qui n'est pas un uuid → 400 (R72) ; `PATCH` avec `{}` → 400 (R74) ; `null` vide un champ facultatif (R75) ; textes sans les espaces autour, un texte facultatif vide est refusé (R65) ; `DELETE` → 200 `data: { "deleted": true }` (R29) ; réponses `{ data, meta }` (R28) ; listes paginées (R40–R43) ; le presenter choisit chaque champ renvoyé (R82).
+- **R205** `[test]` **⚠ CHOIX** Permissions (section 16, ajoutée le 2026-11-29) : chaque nouveau module a un bit `_READ` et un bit `_WRITE` à la suite du catalogue R301 : `OFFER_*`, `APPLICATION_*`, `INTERVIEW_*`, `REMINDER_*`, `DOCUMENT_*` ; `insights` n'a que `INSIGHTS_READ`. Les contacts utilisent `COMPANY_READ` / `COMPANY_WRITE`. `demo` reçoit tous les `_READ`, `user` les `_READ` et `_WRITE`, `admin` tout. Sans la permission → 403 `PERMISSION_DENIED` (R308), contrôlée dans le cas d'usage.
+- **R204** `[test]` **⚠ CHOIX** Un **instant** (`scheduledAt`) s'envoie en ISO 8601 avec son fuseau (`2026-12-03T14:00:00+01:00`) et revient en UTC (`…Z`). Un **jour** (`dueOn`, `publishedAt`) s'écrit `YYYY-MM-DD`. « Aujourd'hui » et les semaines se comptent à l'heure de Paris (`Europe/Paris`).
+
+### Contacts (dans le module `companies`)
+
+- **R210** `[test]` Un contact a : `id`, `companyId`, `firstName` (obligatoire, 1–100), `lastName` (≤ 100), `role` (≤ 100), `email` (email valide, en minuscules), `phone` (≤ 30), `linkedinUrl` (http(s), ≤ 500), `notes` (≤ 5000), `createdAt`, `updatedAt`. Seul `firstName` est obligatoire ; les autres valent `null` s'ils sont absents.
+- **R211** `[test]` Routes : `GET /companies/:id/contacts` (paginée, triée par `lastName`, `firstName`, puis `id`), `POST /companies/:id/contacts` (201 ; 404 `COMPANY_NOT_FOUND`), `GET /contacts/:id`, `PATCH /contacts/:id`, `DELETE /contacts/:id` (404 `CONTACT_NOT_FOUND`). Un contact ne change pas d'entreprise (`companyId` dans un `PATCH` → 400).
+- **R212** `[test]` **⚠ CHOIX** Supprimer un contact noté sur une candidature → 409 `CONTACT_IN_USE`.
+- **R213** `[test]` `DELETE /companies/:id` d'une entreprise qui a au moins une offre ou une candidature → 409 `COMPANY_IN_USE`. Sinon l'entreprise est supprimée avec ses contacts et ses relances (**⚠ CHOIX**, elles n'ont plus de sens sans elle). (Remplace la question laissée ouverte par R76.)
+
+### Offres (module `offers`)
+
+- **R220** `[test]` Une offre a : `id`, `companyId`, `title`, `url`, `location`, `contractType`, `remote`, `source`, `publishedAt`, `description`, `closed`, `createdAt`, `updatedAt`.
+- **R221** `[test]` `title` obligatoire (1–200) ; `companyId` obligatoire ; `contractType` obligatoire : `apprenticeship` (apprentissage), `professionalization` (professionnalisation), `internship` (stage) ou `other`. Facultatifs : `url` (http(s), ≤ 500), `location` (≤ 200), `remote` (`on_site`, `hybrid`, `remote`), `source` (`welcome_to_the_jungle`, `indeed`, `linkedin`, `company_site`, `school`, `other`), `publishedAt` (un jour), `description` (≤ 10 000), `closed` (booléen, `false` par défaut : l'annonce n'est plus en ligne).
+- **R222** `[test]` `POST /offers` → 201 ; `companyId` inconnu → 404 `COMPANY_NOT_FOUND`.
+- **R223** `[test]` `GET /offers/:id`, `PATCH /offers/:id`, `DELETE /offers/:id` (404 `OFFER_NOT_FOUND`). Une offre ne change pas d'entreprise (`companyId` dans un `PATCH` → 400). Supprimer une offre qui a une candidature → 409 `OFFER_IN_USE`.
+- **R224** `[test]` **⚠ CHOIX** `GET /offers` : paginée, la plus récente d'abord (`createdAt` décroissant, puis `id`). Filtres combinables : `?companyId=`, `?q=` (morceau du titre, sans tenir compte des majuscules, `%` et `_` cherchés tels quels), `?closed=true|false`. `meta.total` compte les résultats filtrés.
+- **R225** `[test]` **⚠ CHOIX** Pas d'unicité du titre : une entreprise peut publier deux offres de même titre.
+
+### Candidatures (module `applications`)
+
+- **R230** `[test]` Une candidature a : `id`, `companyId`, `offerId` (ou `null` : spontanée), `contactId` (ou `null`), `status`, `sentAt` (ou `null`), `channel` (ou `null`), `notes` (ou `null`), `createdAt`, `updatedAt`.
+- **R231** `[test]` `POST /applications` : `companyId` obligatoire ; facultatifs : `offerId`, `contactId`, `channel` (`email`, `company_site`, `job_board`, `linkedin`, `in_person`, `other`), `notes` (≤ 5000). Le statut est toujours `draft` à la création. Un id inconnu → 404 de l'objet visé. Une offre ou un contact d'une **autre entreprise** → 400 `VALIDATION_ERROR` sur le champ `offerId` ou `contactId`. → 201.
+- **R232** `[test]` Une seule candidature par offre → 409 `OFFER_ALREADY_APPLIED`, y compris pour deux requêtes simultanées (index unique, R39). Pas de limite pour les candidatures spontanées.
+- **R233** `[test]` `GET /applications/:id`, `PATCH /applications/:id`, `DELETE /applications/:id` (404 `APPLICATION_NOT_FOUND`). Le `PATCH` ne change que `channel`, `notes` et `contactId` ; `status`, `sentAt`, `companyId`, `offerId` → 400.
+- **R234** `[test]` **⚠ CHOIX** `GET /applications` : paginée, la dernière modifiée d'abord (`updatedAt` décroissant, puis `id`). Filtres combinables : `?status=` (un statut de R240), `?companyId=`.
+- **R235** `[test]` Supprimer une candidature supprime son historique, ses entretiens et ses relances, et détache ses documents (les documents restent).
+
+### Machine à états des candidatures
+
+- **R240** `[test]` Statuts : `draft`, `sent`, `viewed`, `interview`, `offer`, `accepted`, `declined`, `rejected`, `no_response`. Finaux : `accepted`, `declined`, `rejected`.
+- **R241** `[test]` Passages autorisés (ceux de `docs/domain.md`, plus deux ajouts **⚠ CHOIX** pour une réponse tardive : `no_response → viewed` et `no_response → rejected`) :
+
+  | De            | Vers                                             |
+  | ------------- | ------------------------------------------------ |
+  | `draft`       | `sent`                                           |
+  | `sent`        | `viewed`, `interview`, `rejected`, `no_response` |
+  | `viewed`      | `interview`, `rejected`, `no_response`           |
+  | `interview`   | `offer`, `rejected`                              |
+  | `offer`       | `accepted`, `declined`                           |
+  | `no_response` | `interview`, `viewed`, `rejected`                |
+  | finaux        | aucun                                            |
+
+- **R242** `[test]` `POST /applications/:id/status` avec `{ "status", "comment"? }` (`comment` ≤ 1000) → 200 avec la candidature à jour. Un passage absent du tableau (y compris vers le même statut) → 409 `INVALID_STATUS_TRANSITION`, dont le message nomme les deux statuts. Un statut inconnu → 400.
+- **R243** `[test]` Le premier passage à `sent` met `sentAt` à l'heure actuelle ; les passages suivants ne le changent plus. Revenir à `draft` par une annulation (R246) remet `sentAt` à `null`.
+- **R244** `[test]` Chaque changement ajoute une ligne d'historique : `id`, `fromStatus` (`null` pour la création), `toStatus`, `comment`, `source` (`user`, `automatic` ou `undo`), `at`. La création ajoute la ligne `null → draft`.
+- **R245** `[test]` `GET /applications/:id/history` renvoie toutes les lignes, la plus ancienne d'abord (pas de pagination).
+- **R246** `[test]` **⚠ CHOIX** `POST /applications/:id/status/undo` annule le **dernier changement pas encore annulé** (ni la création, ni une annulation) : le statut revient à son `fromStatus`, et une ligne `source: "undo"` est ajoutée. Plusieurs annulations reculent d'un pas chacune. Rien à annuler → 409 `NOTHING_TO_UNDO`. L'annulation ne passe pas par le tableau R241 (elle peut quitter un statut final).
+- **R247** `[test]` Chaque changement (utilisateur, automatique, annulation) publie `application.status_changed` (R295).
+- **R248** `[test]` Quand un entretien est ajouté (R252) à une candidature au statut `sent`, `viewed` ou `no_response`, elle passe à `interview` (`source: "automatic"`, commentaire `Entretien ajouté`). Pour les autres statuts, rien ne change. C'est `applications` qui réagit à l'événement `interview.scheduled`, en arrière-plan comme R172.
+- **R249** `[test]` Une tâche planifiée (R290) passe à `no_response` les candidatures au statut `sent` ou `viewed` dont le dernier changement de statut date d'**au moins 21 jours** (`source: "automatic"`, commentaire `Pas de réponse depuis 21 jours`).
+
+### Entretiens (module `interviews`)
+
+- **R250** `[test]` Un entretien a : `id`, `applicationId`, `scheduledAt` (obligatoire), `type` (obligatoire : `phone`, `video`, `on_site`), `interviewer` (≤ 200), `location` (≤ 500 : adresse ou lien), `preparation` (≤ 5000), `report` (≤ 5000, le compte rendu), `createdAt`, `updatedAt`. Une date passée est permise (saisie après coup).
+- **R251** `[test]` Routes : `POST /applications/:id/interviews` (201 ; 404 `APPLICATION_NOT_FOUND`), `GET /applications/:id/interviews` (tous, par date croissante, pas de pagination), `GET /interviews` (paginée, par date croissante ; `?upcoming=true` ne garde que ceux à venir), `GET /interviews/:id`, `PATCH /interviews/:id`, `DELETE /interviews/:id` (404 `INTERVIEW_NOT_FOUND`). Un entretien ne change pas de candidature.
+- **R252** `[test]` La création publie `interview.scheduled` (R295). Modifier ou supprimer ne publie rien et ne change pas le statut de la candidature.
+
+### Relances (module `reminders`)
+
+- **R260** `[test]` Une relance a : `id`, `applicationId` (ou `null`), `companyId` (ou `null`), `dueOn` (un jour, obligatoire), `message` (obligatoire, 1–500), `doneAt` (ou `null`), `createdAt`, `updatedAt`.
+- **R261** `[test]` Il faut `applicationId` ou `companyId`, sinon 400. **⚠ CHOIX** Avec `applicationId`, `companyId` est pris sur la candidature ; envoyer un autre `companyId` → 400.
+- **R262** `[test]` Routes : `POST /reminders` (201), `GET /reminders` (paginée, par `dueOn` croissant puis `createdAt` ; filtres `?status=todo|overdue|done`, `?applicationId=`, `?companyId=` ; `overdue` = pas faite et `dueOn` avant aujourd'hui), `GET /reminders/:id`, `PATCH /reminders/:id` (`dueOn` et `message` seulement), `DELETE /reminders/:id`, `POST /reminders/:id/done` (`doneAt` = maintenant ; déjà faite : inchangée), `POST /reminders/:id/undone` (`doneAt` = `null`). 404 `REMINDER_NOT_FOUND`.
+- **R263** `[test]` Une tâche planifiée (R290) publie `reminder.due` pour chaque relance pas faite, dont `dueOn` est aujourd'hui ou avant, et jamais signalée. Une relance n'est signalée **qu'une fois**, même si le mail échoue (R172). **⚠ CHOIX** Changer `dueOn` la rend à nouveau signalable.
+- **R264** `[test]` `notifications` envoie alors un mail (texte brut, en français) : sujet `Relance à faire : <message>` (message coupé à 60 caractères), texte avec le message et le jour en toutes lettres (`3 décembre 2026`). L'email et le nom viennent d'un port `UserDirectory` de `notifications`, branché sur `identity` dans `app.ts`.
+
+### Documents (module `documents`)
+
+- **R270** `[test]` Un document a : `id`, `kind` (`cv`, `cover_letter`, `other`), `name` (1–200), `version` (entier ≥ 1), `fileName` (nom d'origine), `mimeType`, `sizeBytes`, `createdAt`. **⚠ CHOIX** Pas de `PATCH` : une nouvelle version est un nouvel envoi.
+- **R271** `[test]` `POST /documents` en `multipart/form-data` avec `kind`, `name` et `file` → 201. **⚠ CHOIX** `version` = 1 + la plus haute version des documents de cet utilisateur portant le même nom (sans tenir compte des majuscules). Seuls les PDF (contenu commençant par `%PDF-`) et les DOCX (contenu commençant par `PK`, nom en `.docx`) sont acceptés → sinon 400 `UNSUPPORTED_FILE`. Fichier absent → 400 `VALIDATION_ERROR`. Plus de 5 Mo → 413 `REQUEST_ERROR` (R35).
+- **R272** `[test]` Les fichiers sont rangés sur le disque dans `UPLOAD_DIR` (par défaut `storage/documents`, ignoré par git), nommés par l'`id` du document (jamais par le nom envoyé), derrière un port `FileStorage` (`save`, `read`, `remove`).
+- **R273** `[test]` `GET /documents` (paginée, par `name` puis `version` décroissante ; filtre `?kind=`), `GET /documents/:id` (les informations), `GET /documents/:id/download` (le fichier, avec son `Content-Type` et `Content-Disposition: attachment; filename="…"` : seule réponse qui n'est pas du JSON R36). 404 `DOCUMENT_NOT_FOUND`.
+- **R274** `[test]` `DELETE /documents/:id` d'un document joint à une candidature → 409 `DOCUMENT_IN_USE` ; sinon la ligne **et** le fichier sont supprimés.
+- **R275** `[test]` `POST /applications/:id/documents` avec `{ "documentId" }` joint le document → 200 avec la liste des documents joints ; déjà joint → 409 `DOCUMENT_ALREADY_ATTACHED`. `GET /applications/:id/documents` → la liste (pas de pagination). `DELETE /applications/:id/documents/:documentId` le détache → 200 `data: { "deleted": true }` ; pas joint → 404 `DOCUMENT_NOT_FOUND`.
+
+### Statistiques (module `insights`)
+
+- **R280** `[test]` Lecture seule : seulement des `GET`, rien n'est écrit. Les calculs sont des fonctions pures du `domain/`, testées sans base ; un adaptateur Prisma de lecture leur fournit les données.
+- **R281** `[test]` `GET /insights/summary` → `{ total, byStatus, sent, responded, responseRate, averageResponseDays }`. `byStatus` a les 9 statuts (0 compris). `sent` = candidatures avec `sentAt`.
+- **R282** `[test]` **⚠ CHOIX** Une candidature a « répondu » si son historique contient, après `sentAt`, un passage (pas annulé) vers `viewed`, `interview`, `offer`, `accepted`, `declined` ou `rejected`. `responseRate` = `responded / sent`, arrondi à 2 décimales, `null` si `sent` = 0. `averageResponseDays` = moyenne, en jours (1 décimale), entre `sentAt` et la première réponse ; `null` sans réponse.
+- **R283** `[test]` `GET /insights/weekly` → les 12 dernières semaines, la plus ancienne d'abord, semaine en cours comprise, du lundi au dimanche à l'heure de Paris : `[{ "weekStart": "2026-11-23", "sent": 3 }, …]`. Les semaines à 0 sont présentes. Compté sur `sentAt`.
+- **R284** `[test]` `GET /insights/today` → `{ overdueReminders, todayReminders, upcomingInterviews, staleApplications }` : relances pas faites en retard / du jour ; entretiens des 7 prochains jours (par date) ; **⚠ CHOIX** candidatures `sent` ou `viewed` sans changement de statut depuis au moins 14 jours, avec `daysWithoutNews`, la plus ancienne d'abord.
+
+### Tâches planifiées
+
+- **R290** `[test]` **⚠ CHOIX** Un petit planificateur (`shared/infrastructure/scheduler/`, avec `setInterval`) lance les tâches déclarées par les modules dans leur `interface/jobs/` : au démarrage puis toutes les `JOBS_INTERVAL_MINUTES` minutes (60 par défaut), R249 puis R263. Il est démarré par `server.ts` seulement (jamais dans les tests) et coupé par `JOBS_ENABLED=false`. Une tâche qui échoue est loggée ; la suivante part normalement. Le dossier vide `src/jobs/` est supprimé.
+- **R291** `[test]` Chaque tâche appelle un cas d'usage (`markStaleApplications`, `notifyDueReminders`) qui reçoit le port `Clock` : un test lui donne une fausse heure au lieu d'attendre.
+
+### Événements
+
+- **R295** `[test]` Nouveaux événements, publiés **après** une action réussie, sans secret :
+
+  | Événement                    | Publié par     | Payload                                                              | Écouté par             |
+  | ---------------------------- | -------------- | -------------------------------------------------------------------- | ---------------------- |
+  | `application.status_changed` | `applications` | `userId`, `applicationId`, `companyId`, `from`, `to`, `source`, `at` | personne (plus tard)   |
+  | `interview.scheduled`        | `interviews`   | `userId`, `interviewId`, `applicationId`, `scheduledAt`              | `applications` (R248)  |
+  | `reminder.due`               | `reminders`    | `userId`, `reminderId`, `message`, `dueOn`                           | `notifications` (R264) |
+
+- **R298** `[test]` **⚠ CHOIX** Le flux en direct (section 17, R322) transmet aussi les trois événements de R295, sans changer leur payload sauf `userId` retiré (ajoutée le 2026-11-29).
+
+### Seed et console
+
+- **R296** `[manuel]` Le seed ajoute au compte de démo : 3 contacts, 4 offres, 5 candidatures à des statuts différents (avec leur historique), 2 entretiens et 3 relances. Aucun document. Aucun mail (R176). Le relancer ne crée pas de doublons.
+- **R297** `[manuel]` **⚠ CHOIX** La console web (section 10) n'est pas étendue dans ce lot : les nouvelles routes se testent avec les tests et `curl`.
 
 ## 16. Rôles et permissions par bits _(consigne du cours, validée le 2026-11-25)_
 
