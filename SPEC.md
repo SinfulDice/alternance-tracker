@@ -334,60 +334,47 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 
 Les droits d'un utilisateur tiennent dans **un seul nombre entier**, la colonne `permissions` de la table
 `users`. Chaque **bit** de ce nombre est une permission : le bit vaut 1 si l'utilisateur a le droit, 0 sinon.
-Un **rôle** est juste un nom donné à une combinaison de bits toute prête. Exemple : `user` = 1 + 2 = 3
-(binaire `00011`).
-
-Les permissions sont **découpées comme l'architecture** _(décidé le 2026-11-25, après la première version)_ :
-
-- le **noyau** (`shared/domain/permissions.ts`) contient le **mécanisme** (opérations sur les bits, acteur,
-  `requirePermission`, vérification des collisions) et les permissions **communes à tous les contextes** ;
-- chaque **contexte** (module) déclare **ses propres** permissions dans son domaine ;
-- `app.ts`, qui assemble les modules, vérifie au démarrage qu'aucun bit n'est pris deux fois.
+Un **rôle** est juste un nom donné à une combinaison de bits toute prête. Exemple : `user` = 1 + 2 + 4 = 7
+(binaire `0000111`).
 
 ```
-bit:          4        3        2         1        0
-permission:  USERS    USERS    (réservé)  DATA     DATA
-             _MANAGE  _READ    documents  _WRITE   _READ
-contexte:    identity identity —          noyau    noyau
-user (3):     0        0        0         1        1
-admin (27):   1        1        0         1        1
+bit:          6       5       4       3       2       1       0
+permission:  SHARED  STATS   USERS   USERS   DOCS    DATA    DATA
+             _READ   _GLOBAL _MANAGE _READ   _UPLOAD _WRITE  _READ
+user (7):     0       0       0       0       1       1       1
+admin (127):  1       1       1       1       1       1       1
 ```
 
 ### Permissions et rôles
 
-- **R300** `[test]` Le **registre des bits**. Une permission est déclarée par son contexte, avec un numéro de
-  bit fixé ici :
+- **R300** `[test]` Les permissions, définies **une seule fois** dans `shared/domain/permissions.ts` :
 
-  | Bit | Nom            | Valeur | Déclarée dans                                                 | Permet                                                       |
-  | --- | -------------- | ------ | ------------------------------------------------------------- | ------------------------------------------------------------ |
-  | 0   | `DATA_READ`    | 1      | noyau, `shared/domain/permissions.ts`                         | lire ses propres données                                     |
-  | 1   | `DATA_WRITE`   | 2      | noyau, `shared/domain/permissions.ts`                         | créer, modifier, supprimer ses données ; modifier son profil |
-  | 2   | _réservé_      | 4      | futur module `documents` (`DOCUMENTS_UPLOAD`)                 | envoyer des fichiers                                         |
-  | 3   | `USERS_READ`   | 8      | `identity`, `modules/identity/domain/identity.permissions.ts` | voir la liste des comptes                                    |
-  | 4   | `USERS_MANAGE` | 16     | `identity`, `modules/identity/domain/identity.permissions.ts` | changer le rôle d'un compte                                  |
-  | 5   | _réservé_      | 32     | futur module `insights` (`STATS_GLOBAL`)                      | statistiques de toute l'app                                  |
-  | 6   | _réservé_      | 64     | futur partage (`SHARED_READ`, rôle `coach`)                   | lire les données partagées par un autre                      |
+  | Bit | Nom                | Valeur | Permet                                                         |
+  | --- | ------------------ | ------ | -------------------------------------------------------------- |
+  | 0   | `DATA_READ`        | 1      | lire ses propres données                                       |
+  | 1   | `DATA_WRITE`       | 2      | créer, modifier, supprimer ses données ; modifier son profil   |
+  | 2   | `DOCUMENTS_UPLOAD` | 4      | envoyer des fichiers (réservé : module `documents`, plus tard) |
+  | 3   | `USERS_READ`       | 8      | voir la liste des comptes                                      |
+  | 4   | `USERS_MANAGE`     | 16     | changer le rôle d'un compte                                    |
+  | 5   | `STATS_GLOBAL`     | 32     | statistiques de toute l'app (réservé : plus tard)              |
+  | 6   | `SHARED_READ`      | 64     | lire les données partagées par un autre (réservé : plus tard)  |
 
-  Une permission n'existe dans le code **que quand son contexte existe** : un bit réservé n'est qu'une ligne
-  de ce tableau. **Un bit ne change jamais de numéro** : les nombres déjà en base deviendraient faux. Un bit
-  va de 0 à 30 (`users.permissions` est un `INT` signé de 32 bits, et JavaScript calcule les bits sur 32 bits).
+  Un bit réservé existe déjà (son numéro ne changera plus) mais aucune route ne le vérifie encore.
+  **Un bit ne change jamais de numéro** : les nombres déjà en base deviendraient faux.
 
-- **R301** `[test]` Les rôles, dans `modules/identity/domain/role.ts`, tous attribuables :
+- **R301** `[test]` Les rôles, dans `modules/identity/domain/role.ts` :
 
-  | Rôle        | Permissions                                             | Valeur |
-  | ----------- | ------------------------------------------------------- | ------ |
-  | `suspended` | aucune                                                  | 0      |
-  | `demo`      | `DATA_READ`                                             | 1      |
-  | `user`      | `DATA_READ`, `DATA_WRITE`                               | 3      |
-  | `admin`     | toutes les permissions **connues** (noyau + `identity`) | 27     |
+  | Rôle        | Permissions                                   | Valeur | Attribuable     |
+  | ----------- | --------------------------------------------- | ------ | --------------- |
+  | `suspended` | aucune                                        | 0      | oui             |
+  | `demo`      | `DATA_READ`                                   | 1      | oui             |
+  | `user`      | `DATA_READ`, `DATA_WRITE`, `DOCUMENTS_UPLOAD` | 7      | oui             |
+  | `coach`     | `SHARED_READ`                                 | 64     | non (plus tard) |
+  | `admin`     | toutes                                        | 127    | oui             |
 
-  Plus tard : quand un contexte ajoute une permission, une migration la donne aux rôles concernés (par
-  exemple `DOCUMENTS_UPLOAD` aux comptes `user` et `admin`) ; le rôle `coach` arrivera avec le partage.
-
-- **R302** `[test]` Les opérations sur les bits sont des fonctions pures du noyau : `hasPermission(permissions, p)` (`(permissions & p) === p`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(permissions, catalogue)` (la liste des noms, dans l'ordre des bits), et dans `identity` `roleOf(permissions)` (le nom du rôle dont la valeur est exactement celle-là, sinon `custom`).
-- **R303** `[test]` En base, `users.permissions` est un entier (`INT NOT NULL DEFAULT 3`). La migration `roles_split` met le défaut à 3 et **efface les bits réservés** (2, 5, 6) des comptes existants : `user` 7 → 3, `admin` 127 → 27.
-- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (3). Envoyer `role` ou `permissions` à l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
-- **R318** `[test]` Une permission mal déclarée **empêche l'app de démarrer** (`buildApp` lance une erreur) : deux permissions sur le même bit, deux fois le même nom, ou un bit hors de 0 à 30. Chaque contexte qui déclare des permissions les donne à `app.ts` par son `*.module.ts`.
+- **R302** `[test]` Les opérations sur les bits sont des fonctions pures du domaine : `hasPermission(permissions, p)` (`(permissions & p) === p`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(permissions)` (la liste des noms), `roleOf(permissions)` (le nom du rôle dont la valeur est exactement celle-là, sinon `custom`).
+- **R303** `[test]` En base, `users.permissions` est un entier (`INT NOT NULL DEFAULT 7`). La migration donne le rôle `user` aux comptes existants.
+- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (7). Envoyer `role` ou `permissions` à l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
 
 ### Vérification
 
@@ -410,12 +397,12 @@ admin (27):   1        1        0         1        1
 
 ### Réponses
 
-- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["DATA_READ", "DATA_WRITE"]` pour un `user`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
+- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["DATA_READ", "DATA_WRITE", "DOCUMENTS_UPLOAD"]`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
 
 ### Administration (module `identity`)
 
 - **R311** `[test]` `GET /admin/users` : liste paginée (R40–R43) de tous les comptes, triée par email ; filtre `?role=` (un rôle de R301). Format R310.
-- **R312** `[test]` `PATCH /admin/users/:id` avec `{ "role" }` (un rôle de R301 ; `custom` ou autre → 400) → 200 avec le compte à jour (`updatedAt` change). Compte inconnu → 404 `USER_NOT_FOUND`.
+- **R312** `[test]` `PATCH /admin/users/:id` avec `{ "role" }` (un rôle **attribuable** de R301 ; `coach`, `custom` ou autre → 400) → 200 avec le compte à jour (`updatedAt` change). Compte inconnu → 404 `USER_NOT_FOUND`.
 - **R313** `[test]` **⚠ CHOIX** Un admin ne peut pas changer **son propre** rôle → 409 `CANNOT_CHANGE_OWN_ROLE` (sinon il pourrait se retirer ses droits et ne plus avoir aucun admin).
 - **R314** `[test]` **⚠ CHOIX** Passer un compte à `suspended` supprime toutes ses sessions (refresh tokens) : il est déconnecté partout. Ses access tokens sont refusés tout de suite (R305, R306).
 - **R315** `[test]` **⚠ CHOIX** Changer un rôle ne publie aucun événement et n'envoie aucun mail.

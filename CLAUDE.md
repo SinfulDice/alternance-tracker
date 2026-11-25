@@ -165,8 +165,7 @@ apps/api/
     │   ├── offers/ applications/ interviews/ reminders/ documents/ insights/   # README seulement
     ├── shared/
     │   ├── domain/            # errors.ts : DomainError + kind (validation, unauthorized, forbidden, not_found,
-    │   │                      #   conflict, unavailable) ; permissions.ts : noyau des permissions (mécanisme,
-    │   │                      #   DATA_READ/DATA_WRITE, Actor, requirePermission, collisions)
+    │   │                      #   conflict, unavailable) ; permissions.ts : bits, Actor, requirePermission
     │   ├── application/       # parseInput, pagination, ports Clock, IdGenerator, EventPublisher/Subscriber
     │   ├── infrastructure/    # config/env.ts, db/ (prisma, errors, like, toSkipTake), events/bus.ts, horloge, uuid
     │   └── interface/http/    # error-handler (kind → statut), responses (sendData/sendPage), auth (JWT, currentActor)
@@ -218,13 +217,10 @@ apps/api/
   réussie, sans secret dans le payload. `notifications` réagit avec ses écouteurs
   (`interface/events/`), en arrière-plan. **Aucun module n'importe `notifications`** : seul `app.ts` le branche.
 - **Permissions par bits** (R300-R317, section 16) : `users.permissions` est un entier, un bit par droit
-  (`shared/domain/permissions.ts`). **Noyau et contextes** : le noyau n'a que le mécanisme et les droits
-  communs (`DATA_READ`, `DATA_WRITE`) ; chaque module déclare **ses** droits dans son domaine
-  (`definePermissions`, bit pris dans le registre R300), les exporte par son `*.module.ts`, et `app.ts`
-  vérifie les collisions au démarrage (R318). Les rôles sont des ensembles nommés (`identity/domain/role.ts`).
+  (`shared/domain/permissions.ts`) ; les rôles sont des ensembles nommés (`identity/domain/role.ts`).
   `checkAccessToken` relit les permissions en base à chaque requête et range l'**acteur**
   `{ userId, permissions }` dans `request.actor`. Chaque cas d'usage protégé reçoit l'acteur en premier
-  argument et commence par `requirePermission(actor, X_PERMISSIONS.Y)` (403 `PERMISSION_DENIED`), **avant**
+  argument et commence par `requirePermission(actor, PERMISSIONS.X)` (403 `PERMISSION_DENIED`), **avant**
   `parseInput`. Aucune route publique ne donne de rôle ; le premier admin vient du seed.
 - **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentActor(request)`,
   le passe au cas d'usage, et **chaque requête de l'adaptateur filtre sur `userId`**. La donnée d'un autre
@@ -331,12 +327,10 @@ apps/api/
   comportement de l'API** (R189 : les tests HTTP passent sans modification, vérifié aussi avec `curl` et
   Mailpit). Branche `refactor/clean-architecture`.
 - **Rôles et permissions par bits** (2026-11-25, SPEC section 16) : rôles `suspended`, `demo`, `user`,
-  `admin` ; 403 `PERMISSION_DENIED` décidé dans les cas d'usage ; compte suspendu bloqué
+  `coach` (réservé), `admin` ; 403 `PERMISSION_DENIED` décidé dans les cas d'usage ; compte suspendu bloqué
   partout (403 `ACCOUNT_SUSPENDED`) ; `GET /admin/users` et `PATCH /admin/users/:id` ; le compte démo est
   en lecture seule. Explication : `docs/explications/09-roles-et-permissions.md`. Branche `feat/roles`.
-- Permissions découpées en noyau / contextes (2026-11-25, R300, R318), migration `roles_split` : `user` = 3,
-  `admin` = 27, plus de rôle `coach` ni de bits réservés dans le code.
-- 225 tests, tous verts (213 API + 12 console web). `pnpm lint` et
+- 216 tests, tous verts (204 API + 12 console web). `pnpm lint` et
   `pnpm typecheck` propres.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` (2026-11-18, SPEC section 10) : **console de test de l'API**, pas le vrai front. Une page sans

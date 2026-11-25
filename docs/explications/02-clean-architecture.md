@@ -147,7 +147,7 @@ le langage du domaine (`Company`, pas « ligne de la table `companies` »).
 ```ts
 export function makeCreateCompany({ companies, ids, clock }: CompaniesDeps) {
   return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
-    requirePermission(actor, CORE_PERMISSIONS.DATA_WRITE); // 0. le droit d'écrire (R308, document 9)
+    requirePermission(actor, PERMISSIONS.DATA_WRITE); // 0. le droit d'écrire (R308, document 9)
     const { userId } = actor;
     const fields = parseInput(createCompanySchema, rawBody); // 1. valider (R38)
     await assertNameIsFree(companies, userId, fields.name); // 2. règle qui a besoin du stockage
@@ -246,7 +246,7 @@ export function companiesModule(overrides: Partial<CompaniesDeps> = {}) {
 les vrais adaptateurs, les donne aux cas d'usage, et les cas d'usage aux routes. `overrides` permet de
 remplacer un port (une fausse horloge, par exemple).
 
-`app.ts` appelle chaque module et range ses routes (`app.ts:61-63`, puis `:80`). C'est la **racine de
+`app.ts` appelle chaque module et range ses routes (`app.ts:41-43`, puis `:60`). C'est la **racine de
 composition** de toute l'API (R13, R18).
 
 ## Le trajet d'une requête
@@ -270,12 +270,12 @@ composition** de toute l'API (R13, R18).
 
 Rangé avec les mêmes couches :
 
-| Dossier                  | Contenu                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `shared/domain/`         | `errors.ts` : les classes d'erreur métier, sans HTTP (document 4) ; `permissions.ts` : le noyau des permissions (doc. 9) |
-| `shared/application/`    | `parse-input.ts`, `pagination.ts`, les ports `Clock`, `IdGenerator`, `EventPublisher`/`EventSubscriber`                  |
-| `shared/infrastructure/` | config (`env.ts`), Prisma (`db/`), le bus d'événements, l'horloge système, les uuid                                      |
-| `shared/interface/http/` | le gestionnaire d'erreurs, `sendData`/`sendPage`, le plugin JWT et `currentActor`                                        |
+| Dossier                  | Contenu                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `shared/domain/`         | `errors.ts` : les classes d'erreur métier, sans HTTP (document 4) ; `permissions.ts` : les bits (doc. 9) |
+| `shared/application/`    | `parse-input.ts`, `pagination.ts`, les ports `Clock`, `IdGenerator`, `EventPublisher`/`EventSubscriber`  |
+| `shared/infrastructure/` | config (`env.ts`), Prisma (`db/`), le bus d'événements, l'horloge système, les uuid                      |
+| `shared/interface/http/` | le gestionnaire d'erreurs, `sendData`/`sendPage`, le plugin JWT et `currentActor`                        |
 
 Deux petits ports montrent bien l'idée :
 

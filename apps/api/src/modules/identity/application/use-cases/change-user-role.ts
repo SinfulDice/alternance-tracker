@@ -1,9 +1,12 @@
 import { parseInput } from '../../../../shared/application/parse-input.js';
-import { requirePermission, type Actor } from '../../../../shared/domain/permissions.js';
+import {
+  PERMISSIONS,
+  requirePermission,
+  type Actor,
+} from '../../../../shared/domain/permissions.js';
 import { cannotChangeOwnRole, userNotFound } from '../../domain/identity.errors.js';
 import { isSuspended } from '../../domain/role.js';
 import { changeRole, type User } from '../../domain/user.js';
-import { IDENTITY_PERMISSIONS } from '../../domain/identity.permissions.js';
 import type { IdentityDeps } from '../identity.deps.js';
 import { changeRoleSchema, userIdParamsSchema } from '../identity.schemas.js';
 
@@ -17,7 +20,7 @@ export function makeChangeUserRole(deps: Pick<IdentityDeps, 'users' | 'sessions'
     rawParams: unknown,
     rawBody: unknown,
   ): Promise<User> {
-    requirePermission(actor, IDENTITY_PERMISSIONS.USERS_MANAGE);
+    requirePermission(actor, PERMISSIONS.USERS_MANAGE);
     const { id } = parseInput(userIdParamsSchema, rawParams);
     const { role } = parseInput(changeRoleSchema, rawBody);
 

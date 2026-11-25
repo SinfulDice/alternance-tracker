@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import { KNOWN_PERMISSIONS, roleNameSchema } from '../../domain/role.js';
+import { PERMISSIONS, type PermissionName } from '../../../../shared/domain/permissions.js';
+import { ROLES, type RoleName } from '../../domain/role.js';
 
-const permissionNameList = KNOWN_PERMISSIONS.map((p) => p.name) as [string, ...string[]];
+const roleNames = Object.keys(ROLES) as [RoleName, ...RoleName[]];
+const permissionNameList = Object.keys(PERMISSIONS) as [PermissionName, ...PermissionName[]];
 
 /**
  * What the API SENDS for the identity routes (SPEC R112, R120, R123, R131).
@@ -14,7 +16,7 @@ export const userResponseSchema = z.strictObject({
   email: z.string(),
   name: z.string(),
   /** SPEC R310: the role, never the raw number. */
-  role: z.enum([...roleNameSchema.options, 'custom']),
+  role: z.enum([...roleNames, 'custom']),
   permissions: z.array(z.enum(permissionNameList)),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

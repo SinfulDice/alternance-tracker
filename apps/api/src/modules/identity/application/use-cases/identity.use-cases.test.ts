@@ -167,7 +167,7 @@ describe('identity use cases (no database)', () => {
 
   it('R188 R142: getMe of an account that is gone gives ACCOUNT_NOT_FOUND', async () => {
     const { getMe } = setup();
-    await expect(getMe({ userId: 'ghost', permissions: 3 })).rejects.toMatchObject({
+    await expect(getMe({ userId: 'ghost', permissions: 7 })).rejects.toMatchObject({
       errCode: 'ACCOUNT_NOT_FOUND',
     });
   });
