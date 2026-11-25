@@ -63,7 +63,7 @@ port réseau. Ils testent donc exactement la même application que la vraie (voi
 `server.ts:14-19` gère aussi l'arrêt propre : quand tu fais `Ctrl+C`, le serveur finit les requêtes en
 cours, ferme la connexion à la base (`server.ts:9-11`), puis s'arrête.
 
-`app.ts:41-43` fabrique chaque module (sa **composition**, document 2), puis `app.ts:47-63` enregistre
+`app.ts:41-43` fabrique chaque module (sa **composition**, document 2), puis `app.ts:47-64` enregistre
 les routes. Tout est mis sous le préfixe `/api/v1` (règle R15) : le jour où on
 changera l'API de façon incompatible, on pourra créer `/api/v2` sans casser les anciens clients.
 
@@ -73,11 +73,13 @@ Exemple : `GET /api/v1/companies?city=bordeaux`. Les chemins partent de `apps/ap
 
 ```
 1. Fastify trouve la route                          modules/companies/interface/http/companies.routes.ts:14
-   le hook authenticate fait vérifier le jeton JWT  modules/identity/interface/http/identity.hooks.ts:13
-2. le controller passe la query brute               modules/companies/interface/http/companies.controller.ts:22
-   au cas d'usage, avec l'id de l'utilisateur
-3. le cas d'usage valide ?city= et ?page= (Zod)     modules/companies/application/use-cases/list-companies.ts:13
-4. il demande la page au PORT CompanyRepository     modules/companies/application/use-cases/list-companies.ts:15
+   le hook authenticate fait vérifier le jeton JWT  modules/identity/interface/http/identity.hooks.ts:17
+   et charge l'acteur (utilisateur + permissions)   modules/identity/application/use-cases/check-access-token.ts:18
+2. le controller passe la query brute               modules/companies/interface/http/companies.controller.ts:23
+   au cas d'usage, avec l'acteur
+3. le cas d'usage exige DATA_READ (document 9)      modules/companies/application/use-cases/list-companies.ts:18
+   puis valide ?city= et ?page= (Zod)               modules/companies/application/use-cases/list-companies.ts:19
+4. il demande la page au PORT CompanyRepository     modules/companies/application/use-cases/list-companies.ts:21
    → l'adaptateur Prisma interroge PostgreSQL       modules/companies/infrastructure/prisma-company.repository.ts:25
 5. le presenter choisit les champs à renvoyer       modules/companies/interface/http/companies.presenter.ts:29
 6. le controller envoie { code: 200, data, meta }   shared/interface/http/responses.ts:29
@@ -86,10 +88,10 @@ Exemple : `GET /api/v1/companies?city=bordeaux`. Les chemins partent de `apps/ap
 Le cas d'usage ne sait pas que Prisma existe : il ne connaît que le port (un type). C'est le principe de
 la clean architecture, expliqué dans le document 2.
 
-Si quelque chose échoue à n'importe quelle étape (jeton absent, paramètre invalide, entreprise
-introuvable), **le cas d'usage** lance une erreur métier (`throw`). Elle remonte toute seule jusqu'au
+Si quelque chose échoue à n'importe quelle étape (jeton absent, permission manquante, paramètre
+invalide, entreprise introuvable), **le cas d'usage** lance une erreur métier (`throw`). Elle remonte toute seule jusqu'au
 gestionnaire central, qui la transforme en réponse `{ code, message, fields?, errCode }`
-(`shared/interface/http/error-handler.ts:43`). C'est expliqué dans le document 4.
+(`shared/interface/http/error-handler.ts:45`). C'est expliqué dans le document 4.
 
 ## Les commandes du quotidien
 

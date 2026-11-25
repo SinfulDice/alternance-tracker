@@ -141,12 +141,15 @@ possible. C'est l'adaptateur du port `DatabasePing` (R187). Le cas d'usage `chec
 
 `pnpm db:seed` lance `apps/api/prisma/seed.ts`, qui crée 8 entreprises bordelaises fictives.
 
-- Il crée d'abord un **compte de démo**, `demo@example.com` / `demo-password` (R160, `seed.ts:89-103`), à
-  qui appartiennent les 8 entreprises.
-- Il construit les entités avec le **domaine** (`registerUser`, `createCompany`, `seed.ts:92,110`) et les
-  enregistre avec les **adaptateurs Prisma** (`seed.ts:100,109`), pas avec du SQL : mêmes règles que l'API.
+- Il crée d'abord un **compte de démo**, `demo@example.com` / `demo-password` (R160, `seed.ts:141`), à
+  qui appartiennent les 8 entreprises. Il est en **lecture seule** (rôle `demo`, R316). Si `ADMIN_EMAIL` et
+  `ADMIN_PASSWORD` sont définis, il crée aussi un **admin** (R317, `seed.ts:98-110`, `:143-146`).
+- `ensureAccount` (`seed.ts:112`) trouve le compte ou le crée, puis lui donne son rôle.
+- Il construit les entités avec le **domaine** (`registerUser`, `changeRole`, `createCompany`,
+  `seed.ts:121,134,154`) et les enregistre avec les **adaptateurs Prisma** (`seed.ts:129,153`), pas avec du
+  SQL : mêmes règles que l'API.
   Il n'appelle pas les cas d'usage, pour ne publier **aucun événement** (pas de mail de bienvenue, R176).
-- Il est **relançable** (R92) : le compte et les entreprises qui existent déjà sont sautés (`seed.ts:91,108`).
+- Il est **relançable** (R92) : le compte et les entreprises qui existent déjà sont sautés (`seed.ts:119,152`).
 
 ## La base de test
 

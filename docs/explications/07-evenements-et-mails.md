@@ -223,9 +223,9 @@ Toujours **à la fin**, une fois l'action complètement réussie (R171). Chemins
 `modules/identity/application/use-cases/` :
 
 - inscription, `register.ts:28` : après la création du compte **et** de la session ;
-- connexion, `login.ts:22-27` : après la vérification du mot de passe, avec `at: deps.clock.now()` (l'heure
+- connexion, `login.ts:25-30` : après la vérification du mot de passe, avec `at: deps.clock.now()` (l'heure
   vient du port `Clock`) ;
-- modification du nom, `update-me.ts:16` : avec le nom **après** modification.
+- modification du nom, `update-me.ts:23` : avec le nom **après** modification.
 
 Une action refusée (400, 401, 409) lance son erreur **avant** d'arriver au `publish` : rien n'est
 annoncé, donc aucun mail. `refresh` et `logout` ne publient rien (R171) : renouveler un jeton n'est pas

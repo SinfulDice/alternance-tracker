@@ -165,21 +165,21 @@ export type PasswordHasher = {
 Le cas d'usage `login` ne sait pas qu'argon2 existe. En test unitaire, on lui donne un faux hacheur qui
 répond en un instant (`test/fakes/identity-fakes.ts`, document 5).
 
-**La composition** (`identity.module.ts:23-44`) donne les vrais adaptateurs aux cas d'usage (`prismaUserRepository`,
+**La composition** (`identity.module.ts:23-45`) donne les vrais adaptateurs aux cas d'usage (`prismaUserRepository`,
 `argon2PasswordHasher`, `cryptoTokenGenerator`, le bus d'événements, `config.REFRESH_TOKEN_TTL_DAYS`…),
-puis renvoie trois choses à `app.ts` : `authRoutes`, `meRoutes` et le hook `authenticate`.
+puis renvoie à `app.ts` : `authRoutes`, `meRoutes`, `adminRoutes` (document 9) et le hook `authenticate`.
 
 ### Le branchement : `shared/interface/http/auth.ts`
 
-- `auth.ts:11-16` : **declaration merging**. On _ajoute_ nos types à ceux de `@fastify/jwt`, pour que
+- `auth.ts:12-17` : **declaration merging**. On _ajoute_ nos types à ceux de `@fastify/jwt`, pour que
   TypeScript sache qu'un jeton contient `{ sub: string }`. Sans ça, `request.user.sub` serait de type
-  inconnu.
-- `auth.ts:31-39` : `registerAuth(app, { secret, accessTokenTtl })` enregistre les deux plugins pour toute
+  inconnu. Même chose pour Fastify (`auth.ts:21-25`) : chaque requête peut porter un `actor`.
+- `auth.ts:40-50` : `registerAuth(app, { secret, accessTokenTtl })` enregistre les deux plugins pour toute
   l'app. Il **reçoit** le secret au lieu de lire la config : l'interface n'importe pas l'infrastructure
   (R12), c'est `app.ts` qui fait le lien. `sign` fixe l'algorithme (HS256) et la durée.
   `verify: { algorithms: ['HS256'] }` **refuse tout autre algorithme**. Une attaque classique envoie un
   jeton marqué `"alg": "none"` (non signé) : il est refusé (testé dans R141).
-- `auth.ts:46-48` : `currentUserId(request)`, l'id de l'utilisateur connecté.
+- `auth.ts:61-64` : `currentActor(request)`, l'utilisateur connecté et ses permissions (document 9).
 
 ### Le hook qui protège les routes : `interface/http/identity.hooks.ts`
 
@@ -188,7 +188,7 @@ Une erreur vient toujours du métier (R38, document 4). Le hook ne décide donc 
 ```ts
 export function makeAuthenticate(checkAccessToken: IdentityUseCases['checkAccessToken']) {
   return async function authenticate(request: FastifyRequest): Promise<void> {
-    await checkAccessToken(() => request.jwtVerify());
+    request.actor = await checkAccessToken(() => request.jwtVerify());
   };
 }
 ```
@@ -196,11 +196,12 @@ export function makeAuthenticate(checkAccessToken: IdentityUseCases['checkAccess
 (`identity.hooks.ts:13-17`). C'est encore une factory : elle reçoit le cas d'usage et renvoie le hook.
 `() => request.jwtVerify()` est une **fonction qu'on passe sans l'appeler** : le cas d'usage l'appellera
 lui-même. `jwtVerify()` lit l'en-tête `Authorization: Bearer …`, vérifie la signature et l'expiration,
-puis remplit `request.user`.
+puis remplit `request.user`. Le cas d'usage renvoie l'**acteur**, que le hook range dans `request.actor`.
 
-`checkAccessToken` (`application/use-cases/check-access-token.ts:12-20`) appelle cette vérification dans un
+`checkAccessToken` (`application/use-cases/check-access-token.ts:18-33`) appelle cette vérification dans un
 `try`. Quelle que soit l'erreur, il lance `invalidAccessToken()` → 401 `INVALID_ACCESS_TOKEN` au format
-standard (R141). Le cas d'usage reste sans `request` ni `reply` : il reçoit juste « une vérification à
+standard (R141). Puis il relit le compte en base : disparu → 401 `ACCOUNT_NOT_FOUND`, suspendu → 403
+`ACCOUNT_SUSPENDED`, sinon il renvoie `{ userId, permissions }` (R305, R306, document 9). Le cas d'usage reste sans `request` ni `reply` : il reçoit juste « une vérification à
 faire ».
 
 ### Quelles routes sont protégées : `app.ts`
@@ -211,11 +212,12 @@ api.register(identity.authRoutes, { prefix: '/auth' }); // public
 api.register(async (protectedApi) => {
   protectedApi.addHook('onRequest', identity.authenticate);
   protectedApi.register(identity.meRoutes, { prefix: '/me' });
+  protectedApi.register(identity.adminRoutes, { prefix: '/admin' });
   protectedApi.register(companies.routes, { prefix: '/companies' });
 });
 ```
 
-(`app.ts:50-60`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
+(`app.ts:50-61`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
 ajouté dans un contexte ne s'applique **qu'aux routes de ce contexte**. Tout ce qui est enregistré dans
 `protectedApi` exige un jeton (R140). Un futur module `offers` y sera ajouté avec une ligne, et il sera
 protégé automatiquement : impossible d'oublier.
@@ -228,7 +230,7 @@ jeton est refusée sans rien faire d'autre.
 Les cas d'usage décident **qui** est authentifié et gèrent les sessions. Ils renvoient un `SignedIn`
 (`application/identity.deps.ts:24`) : l'utilisateur et le refresh token. Le controller s'occupe de la façon
 dont l'identité **voyage en HTTP** : il signe l'access token (`reply.jwtSign`) et écrit le cookie
-(`reply.setCookie`), voir `interface/http/identity.controller.ts:25-29`. Signer un JWT, c'est du HTTP :
+(`reply.setCookie`), voir `interface/http/identity.controller.ts:30-34`. Signer un JWT, c'est du HTTP :
 c'est pour ça que ça reste dans `interface/`.
 
 **Les erreurs du module** sont dans `domain/identity.errors.ts`, chacune avec son `errCode` (R31) :
@@ -236,7 +238,7 @@ c'est pour ça que ça reste dans `interface/`.
 (jeton valide mais compte supprimé), toutes de genre `unauthorized` (401), et `EMAIL_ALREADY_USED`, de
 genre `conflict` (409). Comme pour `companies`, deux inscriptions simultanées avec le même email ne donnent
 jamais de 500 : l'index unique refuse la deuxième, l'adaptateur répond `DUPLICATE_EMAIL`
-(`infrastructure/prisma-user.repository.ts:27`) et `register` lance le 409
+(`infrastructure/prisma-user.repository.ts:28`) et `register` lance le 409
 (`application/use-cases/register.ts:24`, R39).
 
 ### L'inscription : `application/use-cases/register.ts`
@@ -276,12 +278,13 @@ await argon2.verify(hash, 'autre'); // false
 ### Le login ne doit rien révéler : `application/use-cases/login.ts`
 
 - Email inconnu **ou** mauvais mot de passe → la **même** réponse, `401 INVALID_CREDENTIALS`, message
-  `Invalid email or password` (R124, `login.ts:19`).
+  `Invalid email or password` (R124, `login.ts:20`). Un compte suspendu reçoit un 403, mais **seulement après** le bon mot de
+  passe (R307, `login.ts:22`).
   Sinon, un attaquant pourrait tester quels emails ont un compte.
 - Plus subtil, le **temps de réponse** : vérifier un mot de passe avec argon2 prend environ 50 ms. Si l'API
   répondait tout de suite pour un email inconnu, il suffirait de chronométrer pour savoir si un compte
   existe. Donc, même quand l'email est inconnu, on vérifie le mot de passe contre un faux hash
-  (`login.ts:16`, `dummyHash`) : la réponse prend le même temps. L'adaptateur argon2 calcule ce faux hash
+  (`login.ts:17`, `dummyHash`) : la réponse prend le même temps. L'adaptateur argon2 calcule ce faux hash
   une seule fois et le garde (`argon2-password-hasher.ts:20-23`). Le test unitaire vérifie que `dummyHash`
   est bien appelé pour un email inconnu.
 
@@ -311,7 +314,7 @@ Une session est une **entité** du domaine (`domain/session.ts:7`, R184) : `id`,
 À chaque `/auth/refresh`, l'ancien refresh token est **supprimé** et un nouveau est donné (R131). Un refresh
 token volé ne sert donc qu'**une seule fois**.
 
-Détail important, `refresh-session.ts:21-24` : on supprime avec `sessions.delete(id)`, qui renvoie `true`
+Détail important, `refresh-session.ts:22-25` : on supprime avec `sessions.delete(id)`, qui renvoie `true`
 seulement si la ligne était encore là (l'adaptateur `prisma-session.repository.ts:20-23` utilise
 `deleteMany`, qui renvoie le nombre de lignes supprimées). Si deux requêtes utilisent le même jeton **au
 même instant**, une seule obtient `true` : l'autre reçoit un 401 `INVALID_REFRESH_TOKEN`. Sans ça, les deux
@@ -337,7 +340,7 @@ Un jeton expiré est aussi supprimé au passage : il ne servira plus jamais.
 `refreshCookieOptions({ nodeEnv, ttlDays })` (`identity.cookies.ts:17-28`) **reçoit** ses réglages : c'est
 la composition (`identity.module.ts:37`) qui les lit dans la config.
 
-Pour supprimer un cookie (`logout`, `identity.controller.ts:50`), le navigateur a besoin du **même `path`**
+Pour supprimer un cookie (`logout`, `identity.controller.ts:55`), le navigateur a besoin du **même `path`**
 que celui donné à sa création, d'où `cookieOptions.path`.
 
 ### L'isolation des données dans `companies`
@@ -345,9 +348,9 @@ que celui donné à sa création, d'où `cookieOptions.path`.
 Le chemin de l'id de l'utilisateur (chemins depuis `modules/companies/`) :
 
 ```
-jeton JWT { sub } → authenticate remplit request.user
-  → controller : currentUserId(request)          interface/http/companies.controller.ts:22-50
-  → cas d'usage : listCompanies(userId, …)       application/use-cases/list-companies.ts:9
+jeton JWT { sub } → authenticate range l'acteur { userId, permissions } dans request.actor
+  → controller : currentActor(request)           interface/http/companies.controller.ts:23-47
+  → cas d'usage : listCompanies(actor, …)        application/use-cases/list-companies.ts:15
   → port → adaptateur : where: { userId, … }     infrastructure/prisma-company.repository.ts:30, 52, 58, 79
 ```
 
@@ -364,7 +367,7 @@ en intégration (vraie base) et en unitaire (le faux dépôt en mémoire filtre 
 
 ### Les logs ne doivent contenir aucun secret (R144)
 
-Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:74` ajoute
+Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:75` ajoute
 quand même un `redact` : si un jour l'en-tête `authorization` ou un cookie se retrouvait dans un log, pino
 le remplacerait par `[Redacted]`. Le test R144 lance l'app avec un vrai logger et vérifie qu'on n'y trouve
 ni le mot de passe, ni l'access token, ni le refresh token.
@@ -384,6 +387,8 @@ n'importe quel utilisateur**. Il ne doit jamais être commité. Pour en génére
 ## Le compte de démo
 
 `pnpm db:seed` crée `demo@example.com` / `demo-password`, propriétaire des 8 entreprises fictives (R160).
+Depuis la section 16, ce compte est en **lecture seule** (rôle `demo`, R316) ; le seed crée aussi un admin si
+`ADMIN_EMAIL` et `ADMIN_PASSWORD` sont définis (R317, document 9).
 
 ## Ce qui viendra plus tard
 

@@ -142,11 +142,13 @@ export type CompanyRepository = {
 C'est **seulement un type** : il ne contient aucun code. Il dit ce qu'on doit pouvoir faire, en parlant
 le langage du domaine (`Company`, pas « ligne de la table `companies` »).
 
-**Un cas d'usage** (`application/use-cases/create-company.ts:16`) :
+**Un cas d'usage** (`application/use-cases/create-company.ts:22`) :
 
 ```ts
 export function makeCreateCompany({ companies, ids, clock }: CompaniesDeps) {
-  return async function createCompany(userId: string, rawBody: unknown): Promise<Company> {
+  return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
+    requirePermission(actor, PERMISSIONS.DATA_WRITE); // 0. le droit d'écrire (R308, document 9)
+    const { userId } = actor;
     const fields = parseInput(createCompanySchema, rawBody); // 1. valider (R38)
     await assertNameIsFree(companies, userId, fields.name); // 2. règle qui a besoin du stockage
     const company = newCompany({ id: ids.newId(), userId, fields, now: clock.now() }); // 3. le domaine construit
@@ -208,12 +210,12 @@ C'est le **seul** fichier du module qui importe Prisma (R17, vérifié par ESLin
 
 - **Routes** (`interface/http/companies.routes.ts:11`) : `companiesRoutes(useCases)` reçoit les cas
   d'usage, construit le controller, et renvoie un plugin Fastify : « `POST /` → `controller.create` ».
-- **Controller** (`companies.controller.ts:19`) : `makeCompaniesController(useCases)`. Chaque fonction
+- **Controller** (`companies.controller.ts:20`) : `makeCompaniesController(useCases)`. Chaque fonction
   passe la requête **brute** au cas d'usage, donne le résultat au presenter, envoie le succès (R14, R37) :
 
   ```ts
   async create(request, reply) {
-    const company = await useCases.createCompany(currentUserId(request), request.body);
+    const company = await useCases.createCompany(currentActor(request), request.body);
     return sendData(reply, toCompanyResponse(company), 201);
   },
   ```
@@ -244,7 +246,7 @@ export function companiesModule(overrides: Partial<CompaniesDeps> = {}) {
 les vrais adaptateurs, les donne aux cas d'usage, et les cas d'usage aux routes. `overrides` permet de
 remplacer un port (une fausse horloge, par exemple).
 
-`app.ts` appelle chaque module et range ses routes (`app.ts:41-43`, puis `:59`). C'est la **racine de
+`app.ts` appelle chaque module et range ses routes (`app.ts:41-43`, puis `:60`). C'est la **racine de
 composition** de toute l'API (R13, R18).
 
 ## Le trajet d'une requête
@@ -253,10 +255,12 @@ composition** de toute l'API (R13, R18).
 
 ```
 1. Fastify trouve la route, le hook vérifie le JWT    interface/http/companies.routes.ts:16
-2. le controller passe le corps brut au cas d'usage   interface/http/companies.controller.ts:31
-3. le cas d'usage valide, vérifie le nom libre        application/use-cases/create-company.ts:18-19
+   et charge l'acteur (utilisateur + permissions)
+2. le controller passe le corps brut au cas d'usage   interface/http/companies.controller.ts:33
+3. le cas d'usage exige DATA_WRITE                    application/use-cases/create-company.ts:24
+   puis valide et vérifie le nom libre                application/use-cases/create-company.ts:26-27
 4. le DOMAINE construit l'entité (id, dates)          domain/company.ts:87
-5. le cas d'usage la fait sauver par le PORT          application/use-cases/create-company.ts:24
+5. le cas d'usage la fait sauver par le PORT          application/use-cases/create-company.ts:32
    → l'adaptateur Prisma écrit dans PostgreSQL        infrastructure/prisma-company.repository.ts:63
 6. le presenter choisit les champs                    interface/http/companies.presenter.ts:13
 7. le controller envoie { code: 201, data }           shared/interface/http/responses.ts:23
@@ -266,12 +270,12 @@ composition** de toute l'API (R13, R18).
 
 Rangé avec les mêmes couches :
 
-| Dossier                  | Contenu                                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `shared/domain/`         | `errors.ts` : les classes d'erreur métier, sans HTTP (document 4)                                       |
-| `shared/application/`    | `parse-input.ts`, `pagination.ts`, les ports `Clock`, `IdGenerator`, `EventPublisher`/`EventSubscriber` |
-| `shared/infrastructure/` | config (`env.ts`), Prisma (`db/`), le bus d'événements, l'horloge système, les uuid                     |
-| `shared/interface/http/` | le gestionnaire d'erreurs, `sendData`/`sendPage`, le plugin JWT et `currentUserId`                      |
+| Dossier                  | Contenu                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `shared/domain/`         | `errors.ts` : les classes d'erreur métier, sans HTTP (document 4) ; `permissions.ts` : les bits (doc. 9) |
+| `shared/application/`    | `parse-input.ts`, `pagination.ts`, les ports `Clock`, `IdGenerator`, `EventPublisher`/`EventSubscriber`  |
+| `shared/infrastructure/` | config (`env.ts`), Prisma (`db/`), le bus d'événements, l'horloge système, les uuid                      |
+| `shared/interface/http/` | le gestionnaire d'erreurs, `sendData`/`sendPage`, le plugin JWT et `currentActor`                        |
 
 Deux petits ports montrent bien l'idée :
 

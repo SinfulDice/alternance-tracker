@@ -74,7 +74,8 @@ pnpm install                              # installe tout et génère le client 
 cp apps/api/.env.example apps/api/.env    # variables d'environnement
 docker compose up -d                      # PostgreSQL (crée aussi la base de test) + Mailpit
 pnpm db:migrate                           # applique les migrations
-pnpm db:seed                              # compte demo@example.com / demo-password + 8 entreprises fictives
+pnpm db:seed                              # demo@example.com / demo-password (lecture seule) + 8 entreprises fictives,
+                                          # + un admin si ADMIN_EMAIL et ADMIN_PASSWORD sont dans apps/api/.env
 
 # Au quotidien
 pnpm dev            # API sur http://localhost:3000 (redémarre à chaque sauvegarde)
@@ -159,14 +160,15 @@ apps/api/
     ├── modules/
     │   ├── health/            # ✅ GET /health (le plus petit exemple des couches)
     │   ├── companies/         # ✅ CRUD complet : le module de référence
-    │   ├── identity/          # ✅ comptes, sessions, JWT (access + refresh), /me
+    │   ├── identity/          # ✅ comptes, sessions, JWT (access + refresh), /me, rôles, /admin/users
     │   ├── notifications/     # ✅ mails en réaction aux événements (pas de route), port Mailer
     │   ├── offers/ applications/ interviews/ reminders/ documents/ insights/   # README seulement
     ├── shared/
-    │   ├── domain/errors.ts   # DomainError + kind (validation, unauthorized, not_found, conflict, unavailable)
+    │   ├── domain/            # errors.ts : DomainError + kind (validation, unauthorized, forbidden, not_found,
+    │   │                      #   conflict, unavailable) ; permissions.ts : bits, Actor, requirePermission
     │   ├── application/       # parseInput, pagination, ports Clock, IdGenerator, EventPublisher/Subscriber
     │   ├── infrastructure/    # config/env.ts, db/ (prisma, errors, like, toSkipTake), events/bus.ts, horloge, uuid
-    │   └── interface/http/    # error-handler (kind → statut), responses (sendData/sendPage), auth (JWT, currentUserId)
+    │   └── interface/http/    # error-handler (kind → statut), responses (sendData/sendPage), auth (JWT, currentActor)
     ├── jobs/                  # tâches planifiées (vide)
     ├── generated/             # client Prisma généré (pas dans git)
     ├── app.ts                 # racine de composition : construit l'app, assemble les modules
@@ -214,7 +216,13 @@ apps/api/
 - **Événements** (R170-R173) : un cas d'usage publie par `deps.events.publish(...)` **après** une action
   réussie, sans secret dans le payload. `notifications` réagit avec ses écouteurs
   (`interface/events/`), en arrière-plan. **Aucun module n'importe `notifications`** : seul `app.ts` le branche.
-- **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentUserId(request)`,
+- **Permissions par bits** (R300-R317, section 16) : `users.permissions` est un entier, un bit par droit
+  (`shared/domain/permissions.ts`) ; les rôles sont des ensembles nommés (`identity/domain/role.ts`).
+  `checkAccessToken` relit les permissions en base à chaque requête et range l'**acteur**
+  `{ userId, permissions }` dans `request.actor`. Chaque cas d'usage protégé reçoit l'acteur en premier
+  argument et commence par `requirePermission(actor, PERMISSIONS.X)` (403 `PERMISSION_DENIED`), **avant**
+  `parseInput`. Aucune route publique ne donne de rôle ; le premier admin vient du seed.
+- **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentActor(request)`,
   le passe au cas d'usage, et **chaque requête de l'adaptateur filtre sur `userId`**. La donnée d'un autre
   utilisateur donne 404, jamais 403.
 - **Validation** (R38) : le controller passe `request.params`, `request.query`, `request.body` **bruts** au
@@ -267,6 +275,10 @@ apps/api/
 - **`JWT_SECRET`** est obligatoire (32 caractères min.) : sans lui, l'API, le seed et `prisma` refusent de
   démarrer. Les tests ont leur propre secret dans `vitest.config.ts`. Après un logout, l'access token reste
   valable jusqu'à son expiration (15 min) : c'est voulu (voir `docs/explications/06-authentification-jwt.md`).
+- **Compte démo en lecture seule** (R316) : la console web connectée en démo reçoit 403 sur toute écriture.
+  Pour tester les écritures, utiliser l'admin du seed (`ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `apps/api/.env`)
+  ou un compte créé par `/auth/register` (rôle `user`). En test, `setPermissions(userId, n)` (`test/helpers.ts`)
+  fabrique un admin : aucune route publique ne le permet.
 - **Mails** : en test, `buildApp()` sans option `mailer` n'envoie rien (`silentMailer`). Pour vérifier un
   mail, passer `recordingMailer()` (`test/helpers.ts`) et attendre avec `vi.waitFor` : le mail part
   **après** la réponse. Chaque `buildApp` s'abonne au bus (global au processus) : fermer l'app
@@ -290,7 +302,7 @@ apps/api/
 - Dans `.claude/`, seul `settings.json` est dans git (préparation des sessions cloud). `settings.local.json`,
   `skills/` et `agents/` restent sur la machine locale.
 
-## État actuel (mis à jour le 2026-11-25)
+## État actuel (mis à jour le 2026-11-25, soir)
 
 **Fait**
 
@@ -314,7 +326,11 @@ apps/api/
   mailer rangé dans `notifications`. Règles R12, R13, R17 vérifiées par ESLint. **Aucun changement de
   comportement de l'API** (R189 : les tests HTTP passent sans modification, vérifié aussi avec `curl` et
   Mailpit). Branche `refactor/clean-architecture`.
-- 178 tests, tous verts (166 API, dont 64 qui tournent sans base, + 12 console web). `pnpm lint` et
+- **Rôles et permissions par bits** (2026-11-25, SPEC section 16) : rôles `suspended`, `demo`, `user`,
+  `coach` (réservé), `admin` ; 403 `PERMISSION_DENIED` décidé dans les cas d'usage ; compte suspendu bloqué
+  partout (403 `ACCOUNT_SUSPENDED`) ; `GET /admin/users` et `PATCH /admin/users/:id` ; le compte démo est
+  en lecture seule. Explication : `docs/explications/09-roles-et-permissions.md`. Branche `feat/roles`.
+- 216 tests, tous verts (204 API + 12 console web). `pnpm lint` et
   `pnpm typecheck` propres.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` (2026-11-18, SPEC section 10) : **console de test de l'API**, pas le vrai front. Une page sans
@@ -331,7 +347,9 @@ apps/api/
 n'est qu'un outil de test). Côté auth : pas de
 changement d'email ou de mot de passe, pas de limite de tentatives de connexion (`SPEC.md`, section 12).
 
-**Prochaine étape probable** : le CRUD d'un deuxième module (`offers`) en suivant la recette ci-dessus,
+**Prochaine étape probable** : faire valider la section 15 du SPEC (cœur métier, branche
+`feat/core-domain`, à rebaser sur `feat/roles` : ses modules utiliseront `requirePermission`), puis la coder.
+Avant cela : le CRUD d'un deuxième module (`offers`) en suivant la recette ci-dessus,
 puis le lien entre une offre et son entreprise. Suivre l'ordre du cours.
 
 **Décisions en attente** (détail dans `SPEC.md`, section 12) : sort d'une entreprise supprimée qui a des

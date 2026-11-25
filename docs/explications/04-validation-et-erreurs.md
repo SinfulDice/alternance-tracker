@@ -72,8 +72,8 @@ export const companyNotFound = (id: string) =>
 Ces erreurs sont dans le **domaine** : elles ne contiennent **aucun statut HTTP**. Elles disent seulement
 quel **genre** de problème c'est.
 
-- `errors.ts:18` : `ErrorKind`, la liste des genres : `validation`, `unauthorized`, `not_found`,
-  `conflict`, `unavailable`.
+- `errors.ts:18` : `ErrorKind`, la liste des genres : `validation`, `unauthorized`, `forbidden`,
+  `not_found`, `conflict`, `unavailable`.
 - `errors.ts:20-33` : `DomainError` est une classe **abstraite** (on ne l'utilise jamais directement), dont
   héritent toutes les erreurs métier. Elle porte `kind`, `errCode` et, pour la validation, `fields`.
 - `errors.ts:28-29` : l'option `cause` garde l'erreur d'origine (par exemple celle de la base). Elle part
@@ -87,24 +87,25 @@ Chaque classe n'accepte **que les `errCode` de son genre** (le tableau R31) :
 | ------------------- | -------------- | ---- | ------------------------------------------------------------------------------------------- |
 | `ValidationError`   | `validation`   | 400  | `VALIDATION_ERROR` (toujours)                                                               |
 | `UnauthorizedError` | `unauthorized` | 401  | `INVALID_CREDENTIALS`, `INVALID_ACCESS_TOKEN`, `INVALID_REFRESH_TOKEN`, `ACCOUNT_NOT_FOUND` |
-| `NotFoundError`     | `not_found`    | 404  | `COMPANY_NOT_FOUND`                                                                         |
-| `ConflictError`     | `conflict`     | 409  | `EMAIL_ALREADY_USED`, `COMPANY_NAME_TAKEN`                                                  |
+| `ForbiddenError`    | `forbidden`    | 403  | `PERMISSION_DENIED`, `ACCOUNT_SUSPENDED` (document 9)                                       |
+| `NotFoundError`     | `not_found`    | 404  | `COMPANY_NOT_FOUND`, `USER_NOT_FOUND`                                                       |
+| `ConflictError`     | `conflict`     | 409  | `EMAIL_ALREADY_USED`, `COMPANY_NAME_TAKEN`, `CANNOT_CHANGE_OWN_ROLE`                        |
 | `UnavailableError`  | `unavailable`  | 503  | `DATABASE_UNAVAILABLE`                                                                      |
 
 La colonne HTTP n'est **pas** dans ce fichier : c'est le gestionnaire central qui la décide (section
 suivante).
 
-Les codes acceptés sont un **type union** (`errors.ts:44-45`, `58`, `70`, `82`) :
+Les codes acceptés sont un **type union** (`errors.ts:45-46`, `59`, `76`, `88`, `100`) :
 
 ```ts
-export type ConflictCode = 'EMAIL_ALREADY_USED' | 'COMPANY_NAME_TAKEN';
+export type NotFoundCode = 'COMPANY_NOT_FOUND' | 'USER_NOT_FOUND';
 ```
 
 « Un texte qui vaut exactement l'une de ces valeurs ». Si tu écris
-`new ConflictError('COMPANY_NOT_FOUND', …)`, TypeScript refuse de compiler. Une faute de frappe
+`new NotFoundError('EMAIL_ALREADY_USED', …)`, TypeScript refuse de compiler. Une faute de frappe
 (`'COMPANY_NAME_TAKN'`) est refusée de la même façon.
 
-Nouvelle syntaxe dans les constructeurs (`errors.ts:50-53`) :
+Nouvelle syntaxe dans les constructeurs (`errors.ts:51-54`) :
 
 ```ts
 constructor(
@@ -125,20 +126,21 @@ C'est ici, et **seulement ici**, qu'un genre d'erreur devient un statut HTTP (R3
 const HTTP_STATUS: Record<ErrorKind, number> = {
   validation: 400,
   unauthorized: 401,
+  forbidden: 403,
   not_found: 404,
   conflict: 409,
   unavailable: 503,
 };
 ```
 
-(`error-handler.ts:17-23`). `Record<ErrorKind, number>` veut dire « un objet qui a **une clé par genre**,
+(`error-handler.ts:17-24`). `Record<ErrorKind, number>` veut dire « un objet qui a **une clé par genre**,
 chacune avec un nombre ». Si on ajoute un genre dans le domaine sans lui donner de statut, TypeScript
-refuse de compiler. `httpStatusOf(error)` (`:26`) lit ce tableau.
+refuse de compiler. `httpStatusOf(error)` (`:27`) lit ce tableau.
 
 **Pourquoi séparer ?** Le domaine reste utilisable sans HTTP : une tâche planifiée qui reçoit une
 `NotFoundError` sait ce qui s'est passé sans parler de « 404 ».
 
-Toute erreur lancée pendant une requête arrive dans `setErrorHandler` (`error-handler.ts:44`).
+Toute erreur lancée pendant une requête arrive dans `setErrorHandler` (`error-handler.ts:45`).
 Il y a trois cas :
 
 1. **Une erreur métier** (`instanceof DomainError`, `:46-53`) : on renvoie le statut de son genre, son
@@ -171,7 +173,10 @@ Deux conséquences :
 - **La validation est faite par le cas d'usage** (section suivante).
 - **Le 401 de l'access token est décidé par le cas d'usage `checkAccessToken`.** Le hook `authenticate`
   (`modules/identity/interface/http/identity.hooks.ts:13`) ne décide rien : il lui passe la vérification
-  du jeton, et `checkAccessToken` lance le 401 si elle échoue. Le détail est dans le document 6.
+  du jeton, et `checkAccessToken` lance le 401 (ou le 403 d'un compte suspendu) si elle échoue. Le détail
+  est dans les documents 6 et 9.
+- **Le 403 d'une permission manquante est décidé par chaque cas d'usage**, avec `requirePermission`
+  (`shared/domain/permissions.ts`, document 9).
 
 Importer **seulement un type** de `errors.ts` (`import type { ErrorFields }`) reste permis partout : un
 type ne peut rien lancer.
@@ -201,14 +206,14 @@ Sans précaution, cette erreur remonterait jusqu'au gestionnaire central et donn
   ```
 
 - Le **cas d'usage** lance l'erreur métier habituelle
-  (`modules/companies/application/use-cases/create-company.ts:24-25`) :
+  (`modules/companies/application/use-cases/create-company.ts:32-33`) :
 
   ```ts
   if ((await companies.insert(company)) === DUPLICATE_NAME) throw companyNameTaken(fields.name);
   ```
 
 Résultat : le client reçoit le même `409 COMPANY_NAME_TAKEN` que d'habitude. Même mécanisme pour deux
-inscriptions simultanées avec le même email (`modules/identity/infrastructure/prisma-user.repository.ts:27`
+inscriptions simultanées avec le même email (`modules/identity/infrastructure/prisma-user.repository.ts:28`
 renvoie `DUPLICATE_EMAIL`, `modules/identity/application/use-cases/register.ts:24` lance
 `409 EMAIL_ALREADY_USED`).
 
@@ -226,11 +231,13 @@ Le controller passe la requête **telle quelle** au cas d'usage (`request.body`,
 `request.query`), et le cas d'usage la vérifie en premier :
 
 ```ts
-return async function createCompany(userId: string, rawBody: unknown): Promise<Company> {
+return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
+  requirePermission(actor, PERMISSIONS.DATA_WRITE); // le droit d'abord (R309, document 9)
+  const { userId } = actor;
   const fields = parseInput(createCompanySchema, rawBody);
 ```
 
-(`modules/companies/application/use-cases/create-company.ts:17-18`). `unknown` veut dire « ça peut être
+(`modules/companies/application/use-cases/create-company.ts:23-26`). `unknown` veut dire « ça peut être
 n'importe quoi ». TypeScript interdit d'utiliser une valeur `unknown` avant de l'avoir vérifiée : on ne
 peut pas oublier la validation. Après `parseInput`, `fields` a le bon type, avec des **objets valeur**
 (`name` est un `CompanyName`, document 2) : le domaine ne reçoit que des valeurs vérifiées.
