@@ -85,7 +85,7 @@ export function settle(): Promise<void> {
  * The API has no public way to do it (R304): tests use this to make an admin
  * or a demo account.
  */
-export async function setPermissions(userId: string, permissions: number): Promise<void> {
+export async function setPermissions(userId: string, permissions: bigint): Promise<void> {
   await prisma.user.update({ where: { id: userId }, data: { permissions } });
 }
 

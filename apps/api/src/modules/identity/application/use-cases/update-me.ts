@@ -13,7 +13,7 @@ import { updateMeSchema } from '../identity.schemas.js';
 export function makeUpdateMe(deps: Pick<IdentityDeps, 'users' | 'events' | 'clock'>) {
   return async function updateMe(actor: Actor, rawBody: unknown): Promise<User> {
     // First the permission, then the data (SPEC R309): a demo account gets 403.
-    requirePermission(actor, PERMISSIONS.DATA_WRITE);
+    requirePermission(actor, PERMISSIONS.PROFILE_WRITE);
     const input = parseInput(updateMeSchema, rawBody);
     const current = await loadUser(deps.users, actor.userId);
 

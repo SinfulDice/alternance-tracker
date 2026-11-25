@@ -15,7 +15,7 @@ import { userResponseSchema } from './interface/http/identity.response-schemas.j
 /** HTTP tests of the roles and permission bits (SPEC section 16, R300-R315). */
 
 const API = '/api/v1';
-const ROLE = { suspended: 0, demo: 1, user: 7, admin: 127 } as const;
+const ROLE = { suspended: 0n, demo: 1n, user: 7n, admin: 31n } as const;
 
 let app: FastifyInstance;
 
@@ -39,7 +39,7 @@ function request(
 }
 
 /** A registered account, then given `permissions` in the database. */
-async function account(permissions: number = ROLE.user, email?: string): Promise<TestUser> {
+async function account(permissions: bigint = ROLE.user, email?: string): Promise<TestUser> {
   const user = await registerUser(app, email ? { email } : {});
   if (permissions !== ROLE.user) await setPermissions(user.user.id, permissions);
   return user;
@@ -58,9 +58,9 @@ describe('accounts and permission bits', () => {
   it('R303 R304: a new account is stored with 7 (user); sending a role at register → 400', async () => {
     const ana = await account();
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
-    expect(row.permissions).toBe(7);
+    expect(row.permissions).toBe(7n);
 
-    for (const extra of [{ role: 'admin' }, { permissions: 127 }]) {
+    for (const extra of [{ role: 'admin' }, { permissions: 31 }]) {
       const response = await app.inject({
         method: 'POST',
         url: `${API}/auth/register`,
@@ -77,13 +77,19 @@ describe('accounts and permission bits', () => {
 
     expect(userResponseSchema.parse(me)).toMatchObject({
       role: 'user',
-      permissions: ['DATA_READ', 'DATA_WRITE', 'DOCUMENTS_UPLOAD'],
+      permissions: ['COMPANY_READ', 'COMPANY_WRITE', 'PROFILE_WRITE'],
     });
 
     await setPermissions(ana.user.id, ROLE.admin);
     const admin = (await request(ana, 'GET', '/me')).json().data;
     expect(admin.role).toBe('admin');
-    expect(admin.permissions).toHaveLength(7);
+    expect(admin.permissions).toEqual([
+      'COMPANY_READ',
+      'COMPANY_WRITE',
+      'PROFILE_WRITE',
+      'USER_READ',
+      'USER_MANAGE',
+    ]);
   });
 });
 
@@ -173,7 +179,7 @@ describe('checking the permissions', () => {
 
     expect(response.json()).toEqual({
       code: 403,
-      message: expect.stringContaining('DATA_WRITE'),
+      message: expect.stringContaining('COMPANY_WRITE'),
       errCode: 'PERMISSION_DENIED',
     });
   });
@@ -188,7 +194,7 @@ describe('checking the permissions', () => {
 });
 
 describe('administration', () => {
-  it('R309 R311: GET /admin/users needs USERS_READ', async () => {
+  it('R309 R311: GET /admin/users needs USER_READ', async () => {
     const ana = await account();
     expectError(await request(ana, 'GET', '/admin/users'), 403, 'PERMISSION_DENIED');
   });
@@ -223,11 +229,11 @@ describe('administration', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().data).toMatchObject({ id: ana.user.id, role: 'demo' });
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
-    expect(row.permissions).toBe(1);
+    expect(row.permissions).toBe(1n);
     expect(row.updatedAt.getTime()).toBeGreaterThan(row.createdAt.getTime());
   });
 
-  it('R312: coach, custom or an unknown role → 400; unknown account → 404 USER_NOT_FOUND', async () => {
+  it('R312: coach (not yet), custom or an unknown role → 400; unknown account → 404 USER_NOT_FOUND', async () => {
     const admin = await account(ROLE.admin);
     const ana = await account();
 
@@ -242,8 +248,8 @@ describe('administration', () => {
     );
   });
 
-  it('R309 R312: changing a role needs USERS_MANAGE', async () => {
-    const reader = await account(ROLE.user | 8); // user + USERS_READ, without USERS_MANAGE
+  it('R309 R312: changing a role needs USER_MANAGE', async () => {
+    const reader = await account(ROLE.user | 8n); // user + USER_READ, without USER_MANAGE
     const ana = await account();
 
     expect((await request(reader, 'GET', '/admin/users')).statusCode).toBe(200);

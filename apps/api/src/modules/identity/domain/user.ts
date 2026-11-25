@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ROLES, type AssignableRole } from './role.js';
+import { ROLES, type RoleName } from './role.js';
 
 /**
  * The User entity and its value objects (SPEC R111, R121, R180-R183).
@@ -47,7 +47,7 @@ export type User = Readonly<{
   name: UserName;
   passwordHash: PasswordHash;
   /** The permission bits (SPEC R300-R303). See `role.ts` for the named sets. */
-  permissions: number;
+  permissions: bigint;
   createdAt: Date;
   updatedAt: Date;
 }>;
@@ -80,6 +80,6 @@ export function renameUser(user: User, name: UserName, now: Date): User {
 }
 
 /** SPEC R312, R180: a NEW user with the bits of `role`. */
-export function changeRole(user: User, role: AssignableRole, now: Date): User {
+export function changeRole(user: User, role: RoleName, now: Date): User {
   return { ...user, permissions: ROLES[role], updatedAt: now };
 }

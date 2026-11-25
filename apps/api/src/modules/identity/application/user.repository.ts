@@ -23,7 +23,7 @@ export type UserRepository = {
    * keeps only the accounts with exactly that value (the bits of one role).
    */
   findMany(
-    filters: { permissions?: number },
+    filters: { permissions?: bigint },
     page: PageRequest,
   ): Promise<{ items: User[]; total: number }>;
 };

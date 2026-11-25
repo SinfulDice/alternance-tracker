@@ -27,7 +27,7 @@ function setup() {
   const useCases = makeIdentityUseCases(deps);
 
   /** Registers an account, then gives it `permissions` directly in the fake storage. */
-  async function account(name: string, permissions: number = ROLES.user) {
+  async function account(name: string, permissions: bigint = ROLES.user) {
     const signedIn = await useCases.register({
       email: `${name}@example.com`,
       password: 'correct-horse',
@@ -54,13 +54,13 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(checkAccessToken(tokenOf(ana.user.id))).resolves.toEqual({
       userId: ana.user.id,
-      permissions: 7,
+      permissions: 7n,
     });
 
     // The role changes in storage: the very next check sees it.
     users.rows.set(ana.user.id, { ...ana.user, permissions: ROLES.demo });
     await expect(checkAccessToken(tokenOf(ana.user.id))).resolves.toMatchObject({
-      permissions: 1,
+      permissions: 1n,
     });
   });
 
@@ -101,7 +101,7 @@ describe('roles in the identity use cases (no database)', () => {
     expect([...sessions.rows.values()].some((s) => s.userId === ana.user.id)).toBe(false);
   });
 
-  it('R188 R309: updateMe needs DATA_WRITE, checked BEFORE the body', async () => {
+  it('R188 R309: updateMe needs PROFILE_WRITE, checked BEFORE the body', async () => {
     const { updateMe, account } = setup();
     const demo = await account('demo', ROLES.demo);
 
@@ -112,7 +112,7 @@ describe('roles in the identity use cases (no database)', () => {
     });
   });
 
-  it('R188 R309 R311: listUsers needs USERS_READ and filters on the bits of a role', async () => {
+  it('R188 R309 R311: listUsers needs USER_READ and filters on the bits of a role', async () => {
     const { listUsers, account } = setup();
     const admin = await account('admin', ROLES.admin);
     const ana = await account('ana');
@@ -131,7 +131,7 @@ describe('roles in the identity use cases (no database)', () => {
     expect(demos).toMatchObject({ meta: { total: 1 }, data: [{ email: 'demo@example.com' }] });
   });
 
-  it('R188 R312 R183: changeUserRole needs USERS_MANAGE and saves the new bits', async () => {
+  it('R188 R312 R183: changeUserRole needs USER_MANAGE and saves the new bits', async () => {
     const { changeUserRole, account, users, clock } = setup();
     const admin = await account('admin', ROLES.admin);
     const ana = await account('ana');
@@ -142,11 +142,11 @@ describe('roles in the identity use cases (no database)', () => {
     ).rejects.toMatchObject({ errCode: 'PERMISSION_DENIED' });
 
     const updated = await changeUserRole(admin.actor, { id: ana.user.id }, { role: 'demo' });
-    expect(updated).toMatchObject({ permissions: 1, updatedAt: new Date('2026-11-25T10:00:01Z') });
-    expect(users.rows.get(ana.user.id)?.permissions).toBe(1);
+    expect(updated).toMatchObject({ permissions: 1n, updatedAt: new Date('2026-11-25T10:00:01Z') });
+    expect(users.rows.get(ana.user.id)?.permissions).toBe(1n);
   });
 
-  it('R188 R312: unknown account → USER_NOT_FOUND; coach or custom → VALIDATION_ERROR', async () => {
+  it('R188 R312: unknown account → USER_NOT_FOUND; coach (not yet), custom → VALIDATION_ERROR', async () => {
     const { changeUserRole, account } = setup();
     const admin = await account('admin', ROLES.admin);
     const ana = await account('ana');
@@ -168,7 +168,7 @@ describe('roles in the identity use cases (no database)', () => {
     await expect(
       changeUserRole(admin.actor, { id: admin.user.id }, { role: 'user' }),
     ).rejects.toMatchObject({ kind: 'conflict', errCode: 'CANNOT_CHANGE_OWN_ROLE' });
-    expect(users.rows.get(admin.user.id)?.permissions).toBe(127);
+    expect(users.rows.get(admin.user.id)?.permissions).toBe(31n);
   });
 
   it('R188 R314 R315: suspending closes every session of the account, and publishes nothing', async () => {

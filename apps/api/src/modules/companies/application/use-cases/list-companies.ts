@@ -15,7 +15,7 @@ export function makeListCompanies({ companies }: Pick<CompaniesDeps, 'companies'
     actor: Actor,
     rawQuery: unknown,
   ): Promise<Paginated<Company>> {
-    requirePermission(actor, PERMISSIONS.DATA_READ); // SPEC R309
+    requirePermission(actor, PERMISSIONS.COMPANY_READ); // SPEC R309
     const query = parseInput(listCompaniesQuerySchema, rawQuery); // SPEC R41, R42
     const page = { page: query.page, limit: query.limit };
     const { items, total } = await companies.findMany(

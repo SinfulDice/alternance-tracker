@@ -17,8 +17,8 @@ import { makeCompaniesUseCases } from './companies.use-cases.js';
  */
 
 // The actors of the tests: two ordinary users (role `user` = 7, SPEC R301).
-const ANA = { userId: 'user-ana', permissions: 7 };
-const BOB = { userId: 'user-bob', permissions: 7 };
+const ANA = { userId: 'user-ana', permissions: 7n };
+const BOB = { userId: 'user-bob', permissions: 7n };
 
 function setup() {
   const companies = inMemoryCompanyRepository();
@@ -135,11 +135,11 @@ describe('companies use cases (no database)', () => {
     expect(companies.rows.size).toBe(0);
   });
 
-  it('R188 R309: a demo actor (DATA_READ only) can read but not write, checked before the data', async () => {
+  it('R188 R309: a demo actor (COMPANY_READ only) can read but not write, checked before the data', async () => {
     const { createCompany, updateCompany, deleteCompany, listCompanies, getCompany, companies } =
       setup();
     const company = await createCompany(ANA, { name: 'Acme' });
-    const demo = { userId: ANA.userId, permissions: 1 };
+    const demo = { userId: ANA.userId, permissions: 1n };
 
     await expect(listCompanies(demo, {})).resolves.toMatchObject({ meta: { total: 1 } });
     await expect(getCompany(demo, { id: company.id })).resolves.toMatchObject({ name: 'Acme' });
@@ -153,7 +153,7 @@ describe('companies use cases (no database)', () => {
     expect(companies.rows.get(company.id)?.name).toBe('Acme');
 
     // No permission at all: not even reading.
-    await expect(listCompanies({ userId: ANA.userId, permissions: 0 }, {})).rejects.toBeInstanceOf(
+    await expect(listCompanies({ userId: ANA.userId, permissions: 0n }, {})).rejects.toBeInstanceOf(
       ForbiddenError,
     );
   });

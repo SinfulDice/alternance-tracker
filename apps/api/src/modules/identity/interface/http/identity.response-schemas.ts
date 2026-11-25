@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { PERMISSIONS, type PermissionName } from '../../../../shared/domain/permissions.js';
-import { ROLES, type RoleName } from '../../domain/role.js';
+import { roleNameSchema } from '../../domain/role.js';
 
-const roleNames = Object.keys(ROLES) as [RoleName, ...RoleName[]];
 const permissionNameList = Object.keys(PERMISSIONS) as [PermissionName, ...PermissionName[]];
 
 /**
@@ -16,7 +15,7 @@ export const userResponseSchema = z.strictObject({
   email: z.string(),
   name: z.string(),
   /** SPEC R310: the role, never the raw number. */
-  role: z.enum([...roleNames, 'custom']),
+  role: z.enum([...roleNameSchema.options, 'custom']),
   permissions: z.array(z.enum(permissionNameList)),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

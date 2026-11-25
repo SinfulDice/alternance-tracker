@@ -20,7 +20,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const ANA = { email: 'Ana@Example.com', password: 'correct-horse', name: 'Ana' };
 
 /** The actor of a user, as `checkAccessToken` would give it (SPEC R305). */
-const actorOf = (user: { id: string; permissions: number }) => ({
+const actorOf = (user: { id: string; permissions: bigint }) => ({
   userId: user.id,
   permissions: user.permissions,
 });
@@ -167,7 +167,7 @@ describe('identity use cases (no database)', () => {
 
   it('R188 R142: getMe of an account that is gone gives ACCOUNT_NOT_FOUND', async () => {
     const { getMe } = setup();
-    await expect(getMe({ userId: 'ghost', permissions: 7 })).rejects.toMatchObject({
+    await expect(getMe({ userId: 'ghost', permissions: 7n })).rejects.toMatchObject({
       errCode: 'ACCOUNT_NOT_FOUND',
     });
   });

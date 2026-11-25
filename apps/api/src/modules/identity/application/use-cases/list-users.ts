@@ -13,7 +13,7 @@ import { listUsersQuerySchema } from '../identity.schemas.js';
 /** Use case (SPEC R311): every account, for an actor allowed to see them. */
 export function makeListUsers(deps: Pick<IdentityDeps, 'users'>) {
   return async function listUsers(actor: Actor, rawQuery: unknown): Promise<Paginated<User>> {
-    requirePermission(actor, PERMISSIONS.USERS_READ);
+    requirePermission(actor, PERMISSIONS.USER_READ);
     const query = parseInput(listUsersQuerySchema, rawQuery);
     const page = { page: query.page, limit: query.limit };
     // A role is stored as its bits: filtering on a role = filtering on its value.

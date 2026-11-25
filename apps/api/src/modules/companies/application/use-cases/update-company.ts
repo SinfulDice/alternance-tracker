@@ -21,7 +21,7 @@ export function makeUpdateCompany({
     rawParams: unknown,
     rawBody: unknown,
   ): Promise<Company> {
-    requirePermission(actor, PERMISSIONS.DATA_WRITE); // SPEC R309
+    requirePermission(actor, PERMISSIONS.COMPANY_WRITE); // SPEC R309
     const { userId } = actor;
     // First the id, then the body: a bad id is reported before a bad body.
     const { id } = parseInput(companyIdParamsSchema, rawParams);

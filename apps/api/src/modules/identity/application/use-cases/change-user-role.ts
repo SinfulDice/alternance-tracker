@@ -20,7 +20,7 @@ export function makeChangeUserRole(deps: Pick<IdentityDeps, 'users' | 'sessions'
     rawParams: unknown,
     rawBody: unknown,
   ): Promise<User> {
-    requirePermission(actor, PERMISSIONS.USERS_MANAGE);
+    requirePermission(actor, PERMISSIONS.USER_MANAGE);
     const { id } = parseInput(userIdParamsSchema, rawParams);
     const { role } = parseInput(changeRoleSchema, rawBody);
 
