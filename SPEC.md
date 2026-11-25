@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -66,7 +66,7 @@ composition (*.module.ts, app.ts) : le seul endroit qui assemble les couches
 - **R20** `[test]` Les variables d'environnement sont validées au démarrage avec Zod. S'il en manque une ou qu'une valeur est invalide, l'API refuse de démarrer et le message nomme la variable en cause.
 - **R21** `[manuel]` Un fichier `.env.example` liste toutes les variables ; `.env` n'est jamais commité.
 
-## 5. Format des réponses et erreurs _(réécrite le 2026-11-18, consigne du cours)_
+## 5. Format des réponses et erreurs _(réécrite le 2026-11-18, consigne du cours ; alignée le 2026-11-25 sur le PDF « Gestion des erreurs »)_
 
 Trois principes : **les succès sont renvoyés par les controllers**, **une erreur vient toujours du
 domaine ou d'un cas d'usage** (avant le 2026-11-25 : « d'un service »), **une erreur de la base n'est
@@ -74,39 +74,42 @@ jamais renvoyée au client**.
 
 ### Succès
 
-- **R36** `[test]` Tout succès a la forme `{ "code", "data", "meta"? }` : `code` répète le statut HTTP (nombre, ex. `200`, `201`), `data` contient le résultat, `meta` n'existe que pour les listes (R40).
+- **R36** `[test]` Tout succès a la forme `{ "data", "meta" }` : `data` contient le résultat (ou `null`), `meta` les infos transverses : toujours `requestId` (R28) et `timestamp` (date ISO de la réponse), plus `page`, `limit`, `total` pour une liste (R40). Le statut HTTP n'est **que** dans la ligne de statut, plus dans le corps. _(Modifiée le 2026-11-25 : support de cours « Gestion des erreurs ».)_
 - **R37** `[lint]` Seuls les controllers construisent une réponse de succès (avec l'outil commun `shared/interface/http/responses.ts`). Aucun autre fichier ne l'importe (presenter compris). _(Modifiée le 2026-11-25 : emplacement.)_
-- **R29** `[test]` **⚠ CHOIX** Une action réussie qui n'a rien à renvoyer (suppression, logout) répond **200** `{ "code": 200, "data": null }` (plus de 204 sans corps : tous les succès ont la même forme).
+- **R29** `[test]` **⚠ CHOIX** Une suppression réussie répond **200** `{ "data": { "deleted": true }, "meta" }` (exemple du cours). Une action sans résultat (logout) répond 200 avec `"data": null`. Jamais de 204 sans corps : tous les succès ont la même forme. _(Modifiée le 2026-11-25 : support de cours « Gestion des erreurs ».)_
 
 ### Erreurs
 
-- **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "code", "message", "fields"?, "errCode" }` (à plat, sans enveloppe) : `code` répète le statut HTTP (nombre), `message` est une phrase en anglais pour les humains, `errCode` un code stable en majuscules pour les programmes, `fields` n'existe que pour une erreur de validation (R32).
-- **R31** `[test]` Les `errCode` sont **précis** (un par cas). Liste complète :
+- **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "code", "message", "fields"?, "details"? }` (à plat, sans enveloppe) : `code` est le **code stable** en majuscules pour les programmes (R31, ex. `COMPANY_NOT_FOUND`), `message` une phrase en anglais pour les humains, `fields` les erreurs par champ (R32), `details` un contexte métier sans risque (R27). Le statut HTTP n'est pas dans le corps (le cours : « on ne le met pas dans la réponse »). _(Modifiée le 2026-11-25 : support de cours « Gestion des erreurs ».)_
+- **R31** `[test]` Les `code` d'erreur sont **précis** (un par cas). Liste complète :
 
-  | `errCode`                | HTTP | Quand                                                           |
-  | ------------------------ | ---- | --------------------------------------------------------------- |
-  | `VALIDATION_ERROR`       | 400  | données envoyées invalides (corps, paramètres d'URL, query)     |
-  | `BAD_REQUEST`            | 400  | requête illisible avant notre code (JSON mal formé…), R35       |
-  | `INVALID_CREDENTIALS`    | 401  | login : email inconnu ou mauvais mot de passe (R124)            |
-  | `INVALID_ACCESS_TOKEN`   | 401  | access token absent, mal formé, faux ou expiré (R141)           |
-  | `INVALID_REFRESH_TOKEN`  | 401  | cookie de refresh absent, inconnu ou expiré (R132)              |
-  | `ACCOUNT_NOT_FOUND`      | 401  | jeton valide mais le compte n'existe plus                       |
-  | `PERMISSION_DENIED`      | 403  | le rôle n'a pas la permission demandée (R308)                   |
-  | `ACCOUNT_SUSPENDED`      | 403  | compte suspendu (R306, R307)                                    |
-  | `COMPANY_NOT_FOUND`      | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)    |
-  | `ROUTE_NOT_FOUND`        | 404  | URL inconnue (R34)                                              |
-  | `USER_NOT_FOUND`         | 404  | `PATCH /admin/users/:id` d'un compte inconnu (R312)             |
-  | `EMAIL_ALREADY_USED`     | 409  | inscription avec un email déjà pris (R122)                      |
-  | `COMPANY_NAME_TAKEN`     | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)            |
-  | `CANNOT_CHANGE_OWN_ROLE` | 409  | un admin change son propre rôle (R313)                          |
-  | `REQUEST_ERROR`          | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35 |
-  | `INTERNAL_ERROR`         | 500  | bug ou panne imprévue (R33)                                     |
-  | `DATABASE_UNAVAILABLE`   | 503  | la base ne répond pas (R51)                                     |
+  | `code`                   | HTTP | Quand                                                            |
+  | ------------------------ | ---- | ---------------------------------------------------------------- |
+  | `VALIDATION_ERROR`       | 400  | données envoyées invalides (corps, paramètres d'URL, query)      |
+  | `BAD_REQUEST`            | 400  | requête illisible avant notre code (JSON mal formé…), R35        |
+  | `INVALID_CREDENTIALS`    | 401  | login : email inconnu ou mauvais mot de passe (R124)             |
+  | `INVALID_ACCESS_TOKEN`   | 401  | access token absent, mal formé, faux ou expiré (R141)            |
+  | `INVALID_REFRESH_TOKEN`  | 401  | cookie de refresh absent, inconnu ou expiré (R132)               |
+  | `REFRESH_TOKEN_REUSED`   | 401  | refresh token déjà utilisé : rejeu, la famille est fermée (R136) |
+  | `ACCOUNT_NOT_FOUND`      | 401  | jeton valide mais le compte n'existe plus                        |
+  | `PERMISSION_DENIED`      | 403  | le rôle n'a pas la permission demandée (R308)                    |
+  | `ACCOUNT_SUSPENDED`      | 403  | compte suspendu (R306, R307)                                     |
+  | `COMPANY_NOT_FOUND`      | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)     |
+  | `ROUTE_NOT_FOUND`        | 404  | URL inconnue (R34)                                               |
+  | `USER_NOT_FOUND`         | 404  | `PATCH /admin/users/:id` d'un compte inconnu (R312)              |
+  | `EMAIL_ALREADY_USED`     | 409  | inscription avec un email déjà pris (R122)                       |
+  | `COMPANY_NAME_TAKEN`     | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)             |
+  | `CANNOT_CHANGE_OWN_ROLE` | 409  | un admin change son propre rôle (R313)                           |
+  | `REQUEST_ERROR`          | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35  |
+  | `INTERNAL_ERROR`         | 500  | bug ou panne imprévue (R33)                                      |
+  | `DATABASE_UNAVAILABLE`   | 503  | la base ne répond pas (R51)                                      |
 
   Un nouveau cas d'erreur = une nouvelle ligne ici, avant le code.
 
-- **R32** `[test]` **⚠ CHOIX** Pour une erreur de validation (`VALIDATION_ERROR`), `fields` est un objet « champ → message » : `{ "name": "Too small: …", "website": "Invalid URL" }`. Un champ imbriqué s'écrit avec des points (`address.city`). Un champ inconnu apparaît sous son nom avec le message `Unknown field`. S'il y a plusieurs messages pour un champ, seul le premier est gardé. Une erreur qui ne vise aucun champ (ex. `PATCH` avec `{}`) devient le `message`, et `fields` est absent s'il est vide ; sinon `message` vaut `Invalid request data`.
-- **R38** `[lint]` **Une erreur métier vient toujours du domaine ou d'un cas d'usage.** Les classes d'erreur (`shared/domain/errors.ts`) **ne connaissent pas HTTP** : chacune porte une _sorte_ et un `errCode` de R31. Seuls les fichiers de `domain/` et `application/` les créent et les lancent (importer seulement un **type** d'erreur est permis partout). La **validation** en fait partie : chaque cas d'usage reçoit les données brutes (corps, paramètres d'URL, query) et les vérifie lui-même avec Zod (`parseInput`, `shared/application/`). Le contrôle de l'access token est décidé par le cas d'usage `checkAccessToken` d'`identity` (le hook Fastify ne fait que lui transmettre le résultat de la vérification). Le handler central (`shared/interface/http/error-handler.ts`) traduit la sorte en statut HTTP :
+- **R32** `[test]` **⚠ CHOIX** Pour une erreur de validation (`VALIDATION_ERROR`), `fields` est un objet « champ → **liste de codes** » en minuscules, comme dans le cours (`{ "availabilities": ["duplicate_entry"] }`) : `{ "name": ["too_small"], "website": ["invalid_format"] }`. Les codes sont ceux de Zod (`too_small`, `too_big`, `invalid_type`, `invalid_format`, `invalid_value`…), sauf un champ inconnu : `unknown_field`. Un champ imbriqué s'écrit avec des points (`address.city`). Chaque code n'apparaît qu'une fois par champ. Une erreur qui ne vise aucun champ (ex. `PATCH` avec `{}`) devient le `message`, et `fields` est absent s'il est vide ; sinon `message` vaut `Invalid request data`. Le front traduit les codes (ce ne sont plus des phrases). _(Modifiée le 2026-11-25 : support de cours « Gestion des erreurs ».)_
+- **R27** `[test]` Une erreur peut porter `details` : un objet de **contexte métier sans risque** (jamais un secret, une requête SQL ou une stack). Aujourd'hui : `PERMISSION_DENIED` → `{ "permission": "COMPANY_WRITE" }` (la permission manquante), `COMPANY_NAME_TAKEN` → `{ "name": "Acme" }` (le nom en conflit). Absent quand il n'y a rien à dire. _(Ajoutée le 2026-11-25 : support de cours.)_
+- **R28** `[test]` Chaque requête reçoit un identifiant `req_` suivi de 8 caractères hexadécimaux (ex. `req_7f3c2c8a`), créé par Fastify. Il est dans `meta.requestId` des succès, dans l'en-tête `x-request-id` de **toutes** les réponses (succès et erreurs) et dans chaque ligne de log de la requête : un client qui signale un problème donne cet id, on retrouve ses logs. _(Ajoutée le 2026-11-25 : support de cours, `meta.requestId`.)_
+- **R38** `[lint]` **Une erreur métier vient toujours du domaine ou d'un cas d'usage.** Les classes d'erreur (`shared/domain/errors.ts`) **ne connaissent pas HTTP** : chacune porte une _sorte_ et un `code` de R31. Seuls les fichiers de `domain/` et `application/` les créent et les lancent (importer seulement un **type** d'erreur est permis partout). La **validation** en fait partie : chaque cas d'usage reçoit les données brutes (corps, paramètres d'URL, query) et les vérifie lui-même avec Zod (`parseInput`, `shared/application/`). Le contrôle de l'access token est décidé par le cas d'usage `checkAccessToken` d'`identity` (le hook Fastify ne fait que lui transmettre le résultat de la vérification). Le handler central (`shared/interface/http/error-handler.ts`) traduit la sorte en statut HTTP :
 
   | Sorte (classe)                        | HTTP |
   | ------------------------------------- | ---- |
@@ -126,14 +129,14 @@ jamais renvoyée au client**.
 
 ## 6. Pagination
 
-- **R40** `[test]` Les listes acceptent `?page=&limit=` et renvoient `{ "code": 200, "data": [...], "meta": { "page", "limit", "total" } }`. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R40** `[test]` Les listes acceptent `?page=&limit=` et renvoient `{ "data": [...], "meta": { "requestId", "timestamp", "page", "limit", "total" } }`. _(Modifiée le 2026-11-25 : format du cours, R36.)_
 - **R41** `[test]` **⚠ CHOIX** Valeurs par défaut : `page=1`, `limit=20`. Maximum : `limit=100`.
 - **R42** `[test]` **⚠ CHOIX** `page` ou `limit` invalide (0, négatif, pas un entier, `limit` > 100) → 400 `VALIDATION_ERROR` (on ne corrige pas en silence).
 - **R43** `[test]` Demander une page après la dernière renvoie 200 avec `data: []` et le vrai `total`.
 
 ## 7. Santé
 
-- **R50** `[test]` `GET /api/v1/health` renvoie 200 `{ "code": 200, "data": { "status": "ok", "db": "up" } }` quand la base répond. _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R50** `[test]` `GET /api/v1/health` renvoie 200 avec `data: { "status": "ok", "db": "up" }` quand la base répond. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R51** `[test]` Si la base ne répond pas : 503 `DATABASE_UNAVAILABLE` (format R30). _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R52** `[manuel]` Les requêtes sont loggées avec pino (le logger intégré à Fastify).
 
@@ -158,7 +161,7 @@ jamais renvoyée au client**.
 - **R73** `[test]` `PATCH /companies/:id` modifie seulement les champs envoyés et renvoie 200 avec l'entreprise à jour dans `data` ; `updatedAt` change. 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R74** `[test]` `PATCH` avec un corps vide (`{}`) → 400.
 - **R75** `[test]` `PATCH` peut remettre un champ facultatif à vide en envoyant `null`.
-- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 200 `{ "code": 200, "data": null }` (R29) ; 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(204 remplacé par 200 le 2026-11-18.)_ (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
+- **R76** `[test]` **⚠ CHOIX** `DELETE /companies/:id` supprime définitivement et renvoie 200 avec `data: { "deleted": true }` (R29) ; 404 `COMPANY_NOT_FOUND` si elle n'existe pas. _(204 remplacé par 200 le 2026-11-18.)_ (Quand les candidatures existeront, il faudra décider quoi faire d'une entreprise qui en a : à trancher à ce moment-là.)
 - **R77** `[test]` `GET /companies` renvoie la liste paginée (R40–R43).
 - **R78** `[test]` **⚠ CHOIX** La liste est triée par `name` de A à Z (puis par `id` pour un ordre stable).
 - **R79** `[test]` `?city=` filtre sur la ville exacte, sans tenir compte des majuscules (`bordeaux` trouve `Bordeaux`).
@@ -181,7 +184,7 @@ jamais renvoyée au client**.
 `apps/web` est un **outil pour appeler l'API** depuis le navigateur, à la place de `curl` (développement, démo à l'oral). Ce n'est **pas** le vrai front : celui-ci viendra plus tard, avec la méthode des « Règles front » (`CLAUDE.md`).
 
 - **R100** `[manuel]` Vite + React + TypeScript. **Aucun design** : les styles par défaut du navigateur (police, champs, boutons natifs). Un seul fichier CSS, limité à la mise en page (espacements, colonnes, largeur) : aucune couleur, aucune police, aucune ombre. _(Modifiée le 2026-11-18 : le squelette devient une console de test.)_
-- **R102** `[test]` Tous les appels passent par une seule fonction cliente (`src/api/client.ts`), qui renvoie le statut HTTP et le corps JSON **tels quels**. La page affiche toujours la **dernière réponse brute** (méthode, URL, statut, JSON) : on voit exactement le format `{ code, data, meta? }` ou `{ code, message, fields?, errCode }`.
+- **R102** `[test]` Tous les appels passent par une seule fonction cliente (`src/api/client.ts`), qui renvoie le statut HTTP et le corps JSON **tels quels**. La page affiche toujours la **dernière réponse brute** (méthode, URL, statut, JSON) : on voit exactement le format `{ data, meta }` ou `{ code, message, fields?, details? }`. _(Modifiée le 2026-11-25 : format du cours.)_
 - **R103** `[test]` **⚠ CHOIX** L'access token est gardé **en mémoire seulement** (variable JavaScript), jamais dans `localStorage` : un script malveillant injecté dans la page ne pourrait pas le lire après coup. Le refresh token reste dans son cookie httpOnly, géré par le navigateur. Au chargement de la page, la console appelle `POST /auth/refresh` pour retrouver la session (si le cookie existe).
 - **R104** `[test]` Si une route protégée répond 401 `INVALID_ACCESS_TOKEN`, le client appelle `POST /auth/refresh` **une fois**, puis rejoue la requête avec le nouveau jeton. Si le refresh échoue, la console passe à l'état « déconnecté ». La réponse affichée est celle de la requête rejouée.
 - **R105** `[manuel]` Sections de la page :
@@ -189,7 +192,7 @@ jamais renvoyée au client**.
   - **Compte** : inscription, connexion, déconnexion, `GET /me`, `PATCH /me` (nom). En haut, l'état : « connecté en tant que … » ou « déconnecté ».
   - **Entreprises** : liste paginée (`page`, `limit`, `city`, `q`) affichée en tableau, création et modification (tous les champs de R61 à R65 ; un champ laissé vide n'est pas envoyé à la création, et vaut `null` à la modification), suppression.
   - **Mails** : un lien vers Mailpit (http://localhost:8025).
-- **R106** `[manuel]` Une erreur de l'API s'affiche à côté du formulaire concerné : `errCode`, `message`, et chaque entrée de `fields` sous son champ.
+- **R106** `[manuel]` Une erreur de l'API s'affiche à côté du formulaire concerné : `code`, `message`, et les codes de `fields` sous leur champ (`too_small`…, la console ne les traduit pas).
 - **R107** `[manuel]` La console passe par le proxy de Vite (`/api` → `http://localhost:3000`) : même origine pour le navigateur, donc pas de CORS à configurer dans l'API.
 - **R101** `[manuel]` Favicon propre au projet (jamais le logo Vite) : un SVG représentant des colonnes de kanban (trois barres verticales de hauteurs différentes), avec `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`.
 
@@ -225,10 +228,14 @@ Connexion par email + mot de passe. L'API renvoie deux jetons :
 ### Jetons
 
 - **R130** `[test]` L'access token est un JWT signé HS256 avec `JWT_SECRET`, qui contient `sub` (l'id de l'utilisateur) et expire après `JWT_ACCESS_TTL`.
-- **R131** `[test]` `POST /auth/refresh` avec un cookie de refresh valide → 200 avec `data: { "accessToken": "..." }` + un **nouveau** cookie. L'ancien refresh token est supprimé en base (**rotation**) : le réutiliser → 401.
+- **R131** `[test]` `POST /auth/refresh` avec un cookie de refresh valide → 200 avec `data: { "accessToken": "..." }` + un **nouveau** cookie (**rotation**). L'ancien refresh token n'est plus utilisable : il est **marqué utilisé** (`usedAt`) et gardé en base jusqu'à son expiration, pour reconnaître un rejeu (R136). Le nouveau token reste dans la même famille (R135). _(Modifiée le 2026-11-25 : support de cours « Authentification », détection du rejeu.)_
 - **R132** `[test]` Cookie absent, inconnu ou expiré → 401 `INVALID_REFRESH_TOKEN`. _(Modifiée le 2026-11-18 : nouveau format.)_
-- **R133** `[test]` `POST /auth/logout` supprime en base le refresh token du cookie, efface le cookie, et renvoie 200 `{ "code": 200, "data": null }` (R29). Sans cookie ou avec un cookie inconnu : même réponse (rien à faire). _(Modifiée le 2026-11-18 : nouveau format.)_
+- **R133** `[test]` `POST /auth/logout` supprime en base **toute la famille** du refresh token du cookie (le token actuel et ses anciens, R135), efface le cookie, et renvoie 200 avec `data: null` (R29). Sans cookie ou avec un cookie inconnu : même réponse (rien à faire). _(Modifiée le 2026-11-25 : familles.)_
 - **R134** `[test]` Chaque connexion (register, login) crée sa propre session : se connecter sur un deuxième appareil ne déconnecte pas le premier, et le logout ne ferme que la session de son cookie.
+- **R135** `[test]` Chaque connexion (register, login) ouvre une **famille** de refresh tokens (`familyId`, un uuid) ; chaque refresh crée le token suivant **dans la même famille**. Une famille = un appareil connecté. _(Ajoutée le 2026-11-25 : support de cours « Authentification ».)_
+- **R136** `[test]` **Rejeu** (le cours : « considérer la réutilisation d'un ancien refresh token comme un signal de compromission ») : un refresh token **déjà utilisé** renvoyé à `POST /auth/refresh` → 401 `REFRESH_TOKEN_REUSED`, et **toute sa famille est supprimée** : le voleur comme le vrai utilisateur de cet appareil doivent se reconnecter. Les autres familles (autres appareils) ne sont pas touchées. L'événement `session.reuse_detected` est publié (R171). Ordre des contrôles : token inconnu → `INVALID_REFRESH_TOKEN` ; déjà utilisé → `REFRESH_TOKEN_REUSED` ; expiré → `INVALID_REFRESH_TOKEN`. _(Ajoutée le 2026-11-25.)_
+- **R137** `[test]` **⚠ CHOIX** Strict, comme le cours : deux refresh **simultanés** avec le même token comptent comme un rejeu (un seul est accepté, puis le second ferme la famille, y compris le token que le premier vient de recevoir). C'est pour ça que la console ne lance qu'un refresh à la fois (R104). Pas de délai de grâce. _(Ajoutée le 2026-11-25.)_
+- **R138** `[test]` Ménage : à chaque connexion (register, login) et à chaque refresh, les refresh tokens **expirés** de l'utilisateur sont supprimés (les tokens utilisés ne restent donc pas plus de `REFRESH_TOKEN_TTL_DAYS`). _(Ajoutée le 2026-11-25.)_
 
 ### Routes protégées
 
@@ -272,15 +279,20 @@ register (identity) ──publish('user.registered')──▶ bus (shared/infras
 ### Bus d'événements
 
 - **R170** `[test]` Le catalogue des événements et les ports `EventPublisher` (`publish(name, payload)`) et `EventSubscriber` (`subscribe(name, handler)`) sont dans `shared/application/` ; le bus qui les implémente, construit sur `EventEmitter` de Node (`node:events`), est dans `shared/infrastructure/events/`. Un nom d'événement inconnu ou un payload de la mauvaise forme ne compile pas. Un cas d'usage reçoit l'`EventPublisher` par injection (R18). _(Modifiée le 2026-11-25 : ports et adaptateur.)_
-- **R171** `[test]` Événements publiés par `identity`, **seulement après une action réussie** :
+- **R171** `[test]` Événements publiés, **seulement après une action réussie** _(complétée le 2026-11-25 : rejeu, rôle, entreprises, pour R136 et la section 17)_ :
 
-  | Événement         | Quand                      | Payload                                |
-  | ----------------- | -------------------------- | -------------------------------------- |
-  | `user.registered` | inscription réussie (R120) | `userId`, `email`, `name`              |
-  | `user.logged_in`  | connexion réussie (R123)   | `userId`, `email`, `name`, `at` (date) |
-  | `user.updated`    | `PATCH /me` réussi (R143)  | `userId`, `email`, `name` (le nouveau) |
+  | Événement                | Quand                                  | Payload                                            |
+  | ------------------------ | -------------------------------------- | -------------------------------------------------- |
+  | `user.registered`        | inscription réussie (R120)             | `userId`, `email`, `name`                          |
+  | `user.logged_in`         | connexion réussie (R123)               | `userId`, `email`, `name`, `at` (date)             |
+  | `user.updated`           | `PATCH /me` réussi (R143)              | `userId`, `email`, `name` (le nouveau)             |
+  | `session.reuse_detected` | rejeu d'un refresh token (R136)        | `userId`, `email`, `name`, `at` (date)             |
+  | `user.role_changed`      | `PATCH /admin/users/:id` réussi (R312) | `userId` (le compte modifié), `role` (le nouveau)  |
+  | `company.created`        | `POST /companies` réussi (R60)         | `userId`, `companyId`, `name`                      |
+  | `company.updated`        | `PATCH /companies/:id` réussi (R73)    | `userId`, `companyId`, `name` (après modification) |
+  | `company.deleted`        | `DELETE /companies/:id` réussi (R76)   | `userId`, `companyId`, `name`                      |
 
-  Un payload ne contient jamais de mot de passe, d'empreinte ni de jeton. Une action refusée (400, 401, 409) ne publie rien. `POST /auth/refresh` et le logout ne publient rien.
+  Un payload ne contient jamais de mot de passe, d'empreinte ni de jeton. Une action refusée (400, 401, 409) ne publie rien. Un refresh normal et le logout ne publient rien.
 
 - **R172** `[test]` **⚠ CHOIX** Le bus n'attend pas les écouteurs : la réponse HTTP part sans attendre l'envoi du mail. Si un écouteur échoue (serveur mail éteint…), l'erreur est écrite dans les logs (niveau `error`) et **n'atteint jamais le client** : l'inscription, la connexion ou la modification réussit quand même. Pas de nouvel essai.
 - **R173** `[lint]` Aucun module n'importe le module `notifications` : il est branché une seule fois dans `app.ts`. Un module ne communique avec lui que par les événements. (Cas particulier de R13.)
@@ -288,11 +300,12 @@ register (identity) ──publish('user.registered')──▶ bus (shared/infras
 ### Mails (module `notifications`)
 
 - **R174** `[test]` Mails envoyés **en français, en texte brut** (pas de HTML), à l'email de l'utilisateur, depuis `MAIL_FROM` :
-  | Événement         | Sujet                              | Le texte contient                                                                        |
-  | ----------------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
-  | `user.registered` | `Bienvenue sur Alternance Tracker` | le nom de l'utilisateur                                                                  |
-  | `user.logged_in`  | `Nouvelle connexion à ton compte`  | la date et l'heure (heure de Paris), et « si ce n'est pas toi, change ton mot de passe » |
-  | `user.updated`    | `Ton profil a été modifié`         | le nouveau nom                                                                           |
+  | Événement                | Sujet                               | Le texte contient                                                                                                                          |
+  | ------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `user.registered`        | `Bienvenue sur Alternance Tracker`  | le nom de l'utilisateur                                                                                                                    |
+  | `user.logged_in`         | `Nouvelle connexion à ton compte`   | la date et l'heure (heure de Paris), et « si ce n'est pas toi, change ton mot de passe »                                                   |
+  | `user.updated`           | `Ton profil a été modifié`          | le nouveau nom                                                                                                                             |
+  | `session.reuse_detected` | `Alerte : une session a été fermée` | la date et l'heure (heure de Paris), « un ancien jeton de connexion a été réutilisé », et « si ce n'est pas toi, change ton mot de passe » |
 - **R175** `[test]` **⚠ CHOIX** L'inscription envoie **seulement** le mail de bienvenue, pas celui de connexion (même si elle connecte l'utilisateur, R120). Chaque `PATCH /me` réussi envoie un mail, même si le nom n'a pas changé.
 - **R176** `[manuel]` Le seed ne déclenche aucun mail (il passe par les adaptateurs de l'infrastructure, pas par les cas d'usage). _(Modifiée le 2026-11-25.)_
 
@@ -326,7 +339,7 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 ### Tests
 
 - **R188** `[test]` Chaque cas d'usage a au moins un test **unitaire sans base de données** : il reçoit des adaptateurs **en mémoire** (faux repository, fausse horloge, faux générateur d'ids, faux hasher…) rangés dans `test/fakes/`. Les noms de ces tests citent la règle métier vérifiée (ex. `R66`) et `R188`.
-- **R189** `[test]` Les tests HTTP existants (R15–R179) passent **sans changer ce qu'ils vérifient** : c'est la preuve que le passage en clean architecture n'a pas changé le comportement de l'API. Seuls leurs imports et les tests des règles d'architecture (`[lint]`) sont adaptés.
+- **R189** `[test]` Les tests HTTP existants (R15–R179) passent **sans changer ce qu'ils vérifient** : c'est la preuve que le passage en clean architecture n'a pas changé le comportement de l'API. Seuls leurs imports et les tests des règles d'architecture (`[lint]`) sont adaptés. _(Le 2026-11-25, le passage au format du cours (section 5) change ensuite volontairement ce qu'ils vérifient sur le format.)_
 
 ## 16. Rôles et permissions par bits _(consigne du cours, validée le 2026-11-25)_
 
@@ -426,3 +439,40 @@ annulé.)_
 
 - **R316** `[manuel]` Le compte de démo `demo@example.com` devient `demo` : **lecture seule**. Ce qu'il voit ne peut plus être cassé (ni par la console web, ni par une démonstration).
 - **R317** `[manuel]` Deux variables facultatives, lues **seulement par le seed** : `ADMIN_EMAIL` et `ADMIN_PASSWORD` (8 caractères minimum). Si elles sont présentes, le seed crée ce compte en `admin` (ou passe en `admin` un compte existant, sans changer son mot de passe). Absentes : pas d'admin. `apps/api/.env.example` donne des valeurs de développement (`admin@example.com` / `admin-password`).
+
+## 17. Événements en direct : Server-Sent Events _(ajoutée le 2026-11-25, support de cours « Authentification », dernière slide)_
+
+### Principe
+
+Le **SSE** (Server-Sent Events) est une réponse HTTP **qui ne se termine pas** : le serveur garde la connexion
+ouverte et écrit un message chaque fois qu'il a quelque chose à dire. C'est un sens unique (serveur → client),
+en texte (`Content-Type: text/event-stream`). Ici, chaque utilisateur reçoit en direct **ses** événements :
+la console voit apparaître « entreprise créée » quand on en crée une depuis un autre onglet.
+
+```
+cas d'usage ──publish──▶ bus ──▶ module realtime (filtre : cet utilisateur ?) ──▶ GET /events ouvert ──▶ navigateur
+```
+
+### Règles
+
+- **R320** `[test]` `GET /api/v1/events` est **protégé** comme les autres routes (R140) : sans access token → 401, compte suspendu → 403. Sinon : 200, en-têtes `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, `x-request-id` (R28), et la réponse **reste ouverte**. C'est la seule réponse qui n'a pas le format R36 : c'est un flux, pas un JSON.
+- **R321** `[test]` Chaque message suit le format SSE : `event: <nom>` puis `data: <JSON>` puis une ligne vide. Le premier message, envoyé dès l'ouverture, est `event: ready` avec `data: {}` : le client sait que l'écoute a commencé.
+- **R322** `[test]` **Isolation** (R150) : un utilisateur ne reçoit **que** les événements qui le concernent (`userId` du payload = le sien). Événements transmis, et ce que contient `data` (jamais d'email, de mot de passe ni de jeton, R171) :
+
+  | Événement (bus)          | `data` envoyé             |
+  | ------------------------ | ------------------------- |
+  | `company.created`        | `{ "companyId", "name" }` |
+  | `company.updated`        | `{ "companyId", "name" }` |
+  | `company.deleted`        | `{ "companyId", "name" }` |
+  | `user.updated`           | `{ "name" }`              |
+  | `user.role_changed`      | `{ "role" }`              |
+  | `session.reuse_detected` | `{ "at" }` (date ISO)     |
+
+  `user.registered` et `user.logged_in` ne sont pas transmis.
+
+- **R323** `[test]` **⚠ CHOIX** Aucune permission demandée en plus : tout compte actif peut écouter **ses** événements (un compte démo aussi). Le contrôle d'accès est fait une fois, à l'ouverture : le flux reste ouvert même après l'expiration de l'access token.
+- **R324** `[test]` Quand le compte passe en `suspended` (R314), le flux envoie `user.role_changed` puis **se ferme**.
+- **R325** `[test]` **⚠ CHOIX** Toutes les 25 secondes, le serveur écrit une ligne de commentaire `: ping` (ignorée par les clients), pour que les proxys ne coupent pas une connexion silencieuse.
+- **R326** `[test]` Quand le client se déconnecte, l'écoute du bus est retirée (pas de fuite de mémoire). Quand l'API s'arrête, tous les flux ouverts sont fermés proprement.
+- **R327** `[lint]` Architecture : un module `realtime`. Le choix des événements transmis et de leur `data` est une fonction pure du domaine ; le cas d'usage `watchEvents(actor, send)` s'abonne au bus par le port `EventSubscriber` et filtre sur l'acteur ; seule la route (`interface/http/`) connaît Fastify et le format SSE. Comme `notifications`, aucun module n'importe `realtime` (branché dans `app.ts`).
+- **R328** `[test]` Console web (section 10), nouvelle section **Événements en direct** : boutons « Écouter » / « Arrêter » et la liste des messages reçus (heure, nom, `data`). **⚠ CHOIX** Elle lit le flux avec `fetch` et non avec `EventSource` (l'outil montré dans le cours) : `EventSource` ne sait pas envoyer l'en-tête `Authorization`, et l'access token n'est pas dans un cookie (R103). Si l'ouverture répond 401 `INVALID_ACCESS_TOKEN`, la console fait un refresh (R104) et réessaie une fois. Le découpage des messages SSE est une fonction testée (`parseSse`).
