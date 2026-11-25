@@ -7,14 +7,16 @@ l'isolation stricte des données entre utilisateurs.
 `docs/explications/06-authentification-jwt.md`.
 
 **Entités** : `User` (email, nom, empreinte argon2 du mot de passe) et `Session` (empreinte SHA-256 du
-refresh token, date d'expiration ; table `refresh_tokens`).
+refresh token, famille, date d'utilisation, date d'expiration ; table `refresh_tokens`). Une famille =
+la chaîne des jetons d'une connexion (SPEC R135) ; un jeton déjà utilisé qui revient ferme toute sa
+famille (R136, 401 `REFRESH_TOKEN_REUSED`).
 
 ## Fichiers (clean architecture, `docs/explications/02-clean-architecture.md`)
 
 | Fichier                                                                                                                                                      | Couche         | Rôle                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------- |
 | `domain/user.ts`                                                                                                                                             | domaine        | `User`, objets valeur `Email`, `UserName`, `Password`, `PasswordHash`                                         |
-| `domain/session.ts`                                                                                                                                          | domaine        | `Session`, `openSession`, `isSessionExpired` (R184)                                                           |
+| `domain/session.ts`                                                                                                                                          | domaine        | `Session`, `openSession`, `isSessionExpired`, `isSessionUsed` (R184, R135)                                    |
 | `domain/identity.errors.ts`                                                                                                                                  | domaine        | Les erreurs du module (401, 409)                                                                              |
 | `application/*.repository.ts`                                                                                                                                | application    | Ports `UserRepository`, `SessionRepository`                                                                   |
 | `application/password-hasher.ts`                                                                                                                             | application    | Port `PasswordHasher`                                                                                         |
@@ -41,20 +43,20 @@ Le branchement dans Fastify (plugins JWT et cookie, `currentActor`) est dans
 
 ## Routes (sous `/api/v1`)
 
-| Méthode | URL                | Accès   | Réponse                                                                           |
-| ------- | ------------------ | ------- | --------------------------------------------------------------------------------- |
-| `POST`  | `/auth/register`   | public  | 201 `data: { user, accessToken }` + cookie, ou 400 / 409                          |
-| `POST`  | `/auth/login`      | public  | 200 `data: { user, accessToken }` + cookie, ou 400 / 401                          |
-| `POST`  | `/auth/refresh`    | public  | 200 `data: { accessToken }` + nouveau cookie, ou 401                              |
-| `POST`  | `/auth/logout`     | public  | 200 `data: null`, cookie effacé                                                   |
-| `GET`   | `/me`              | protégé | 200 l'utilisateur, ou 401                                                         |
-| `PATCH` | `/me`              | protégé | 200 l'utilisateur à jour (seulement `name`), ou 400 / 401 / 403 (`PROFILE_WRITE`) |
-| `GET`   | `/admin/users`     | protégé | 200 liste paginée, `?role=` (`USER_READ`), ou 403                                 |
-| `PATCH` | `/admin/users/:id` | protégé | 200 `{ role }` changé (`USER_MANAGE`), ou 400 / 403 / 404 / 409                   |
+| Méthode | URL                | Accès   | Réponse                                                                            |
+| ------- | ------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `POST`  | `/auth/register`   | public  | 201 `data: { user, accessToken }` + cookie, ou 400 / 409                           |
+| `POST`  | `/auth/login`      | public  | 200 `data: { user, accessToken }` + cookie, ou 400 / 401                           |
+| `POST`  | `/auth/refresh`    | public  | 200 `data: { accessToken }` + nouveau cookie, ou 401 (dont `REFRESH_TOKEN_REUSED`) |
+| `POST`  | `/auth/logout`     | public  | 200 `data: null`, famille supprimée, cookie effacé                                 |
+| `GET`   | `/me`              | protégé | 200 l'utilisateur, ou 401                                                          |
+| `PATCH` | `/me`              | protégé | 200 l'utilisateur à jour (seulement `name`), ou 400 / 401 / 403 (`PROFILE_WRITE`)  |
+| `GET`   | `/admin/users`     | protégé | 200 liste paginée, `?role=` (`USER_READ`), ou 403                                  |
+| `PATCH` | `/admin/users/:id` | protégé | 200 `{ role }` changé (`USER_MANAGE`), ou 400 / 403 / 404 / 409                    |
 
 **Événements** (SPEC R171) : après une action réussie, le cas d'usage publie `user.registered`,
-`user.logged_in` ou `user.updated` par le port `EventPublisher` (`src/shared/application/events.ts`). Il ne sait pas qui écoute (les mails
-du module `notifications`, aujourd'hui).
+`user.logged_in`, `user.updated`, `session.reuse_detected` ou `user.role_changed` par le port `EventPublisher` (`src/shared/application/events.ts`). Il ne sait pas qui écoute (les mails
+du module `notifications`, et le flux en direct du module `realtime`).
 
 **Rôles et permissions** (SPEC section 16, document `docs/explications/09-roles-et-permissions.md`) :
 les droits sont des bits dans `users.permissions`, relus en base à chaque requête par `checkAccessToken`.

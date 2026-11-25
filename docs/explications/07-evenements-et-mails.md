@@ -53,7 +53,7 @@ ce qui a été publié (document 5).
 
 ### Le catalogue des événements : `shared/application/events.ts`
 
-`events.ts:12-19` : un **type** qui associe chaque nom d'événement à ce qu'il transporte (son
+`events.ts:12-29` : un **type** qui associe chaque nom d'événement à ce qu'il transporte (son
 **payload**, « la charge utile ») :
 
 ```ts
@@ -61,16 +61,25 @@ export type AppEvents = {
   'user.registered': { userId: string; email: string; name: string };
   'user.logged_in': { userId: string; email: string; name: string; at: Date };
   'user.updated': { userId: string; email: string; name: string };
+  'session.reuse_detected': { userId: string; email: string; name: string; at: Date };
+  'user.role_changed': { userId: string; role: string };
+  'company.created': { userId: string; companyId: string; name: string };
+  'company.updated': { userId: string; companyId: string; name: string };
+  'company.deleted': { userId: string; companyId: string; name: string };
 };
 ```
+
+Les cinq derniers sont arrivés avec l'alignement sur les PDF du cours : le rejeu d'un refresh token
+(document 6), et les événements que le **flux en direct** envoie au navigateur (document 10). Un même
+événement peut avoir plusieurs écouteurs : `user.updated` part à la fois en mail (ici) et dans le flux.
 
 Le payload ne contient **jamais** de mot de passe, d'empreinte ou de jeton (R171) : un écouteur n'en a
 pas besoin, et moins un secret circule, moins il risque de fuiter (dans un log, par exemple).
 
-`events.ts:21` : `keyof AppEvents` veut dire « une des clés de ce type », donc
-`'user.registered' | 'user.logged_in' | 'user.updated'`.
+`events.ts:31` : `keyof AppEvents` veut dire « une des clés de ce type », donc
+`'user.registered' | 'user.logged_in' | …`.
 
-`events.ts:27` et `:35` : les deux ports `EventPublisher` et `EventSubscriber`.
+`events.ts:37` et `:45` : les deux ports `EventPublisher` et `EventSubscriber`.
 
 ### `publish` et `subscribe` : `shared/infrastructure/events/bus.ts`
 
@@ -179,20 +188,23 @@ c'est pour ça qu'il est dans `interface/` (dans `events/` au lieu de `http/`).
 
 ### `interface/events/notifications.listeners.ts`
 
-`registerNotificationListeners(app, subscriber, useCases)` (`:11-30`) :
+`registerNotificationListeners(app, subscriber, useCases)` (`:11-35`) :
 
 - `:17-18` : `logFailure(event)` fabrique la fonction `onError` : elle écrit l'erreur dans les logs, au
   niveau `error`, avec le nom de l'événement (R172). C'est une **fonction qui renvoie une fonction** :
   `logFailure('user.registered')` renvoie `(error) => app.log.error(…)`.
-- `:20-24` : un `subscribe` par événement. Exemple : `user.registered` → `useCases.sendWelcome`.
-- `:27-29` : quand l'application se ferme (`app.close()`), elle se désabonne. Sinon, une application
+- `:20-29` : un `subscribe` par événement. Exemple : `user.registered` → `useCases.sendWelcome`, et
+  `session.reuse_detected` → `useCases.sendReuseAlert`.
+- `:32-34` : quand l'application se ferme (`app.close()`), elle se désabonne. Sinon, une application
   fermée continuerait d'envoyer des mails à chaque événement (c'est surtout utile dans les tests, qui
   construisent et ferment beaucoup d'applications).
 
 ### Les cas d'usage : `application/use-cases/send-*.ts`
 
 Une factory par mail : `makeSendWelcome` (`send-welcome.ts:5`), `makeSendLoginAlert`
-(`send-login-alert.ts:6`), `makeSendProfileUpdated` (`send-profile-updated.ts:5`). Chacune reçoit
+(`send-login-alert.ts:6`), `makeSendProfileUpdated` (`send-profile-updated.ts:5`), et `makeSendReuseAlert`
+(`send-reuse-alert.ts:10`) : le mail « Alerte : une session a été fermée », envoyé quand un ancien
+refresh token a été réutilisé (R136, R174). Chacune reçoit
 `{ mailer, mailFrom }` (`application/notifications.deps.ts:4`) : un test peut donc lui passer un faux
 mailer, et l'adresse d'expédition vient de la config sans que le cas d'usage la lise lui-même.
 
@@ -217,7 +229,7 @@ document 5). Si un jour quelqu'un écrit `import … from '../notifications/…'
 échoue avec « Only app.ts imports the notifications module (SPEC R173). Publish an event instead. ». Sans
 cette règle, rien n'empêcherait de revenir, par paresse, à l'appel direct du début.
 
-## Où sont publiés les événements : les cas d'usage de `identity`
+## Où sont publiés les événements
 
 Toujours **à la fin**, une fois l'action complètement réussie (R171). Chemins depuis
 `modules/identity/application/use-cases/` :
@@ -225,10 +237,17 @@ Toujours **à la fin**, une fois l'action complètement réussie (R171). Chemins
 - inscription, `register.ts:28` : après la création du compte **et** de la session ;
 - connexion, `login.ts:25-30` : après la vérification du mot de passe, avec `at: deps.clock.now()` (l'heure
   vient du port `Clock`) ;
-- modification du nom, `update-me.ts:23` : avec le nom **après** modification.
+- modification du nom, `update-me.ts:23` : avec le nom **après** modification ;
+- rejeu d'un refresh token, `refresh-session.ts:65` : la famille vient d'être fermée (document 6) ;
+- changement de rôle par un admin, `change-user-role.ts:38` : **aucun mail** (R315), seulement le flux en
+  direct.
 
-Une action refusée (400, 401, 409) lance son erreur **avant** d'arriver au `publish` : rien n'est
-annoncé, donc aucun mail. `refresh` et `logout` ne publient rien (R171) : renouveler un jeton n'est pas
+Et dans `modules/companies/application/use-cases/` : `create-company.ts:36`, `update-company.ts:40`,
+`delete-company.ts:22` (pour le flux en direct ; aucun mail). Pour la suppression, le cas d'usage relit
+d'abord l'entreprise, pour pouvoir annoncer son nom.
+
+Une action refusée (400, 401, 403, 409) lance son erreur **avant** d'arriver au `publish` : rien n'est
+annoncé. Un refresh normal et `logout` ne publient rien (R171) : renouveler un jeton n'est pas
 « se connecter ». Les tests unitaires le vérifient avec le `recordingPublisher`.
 
 ## Le branchement : `app.ts`
@@ -237,7 +256,7 @@ annoncé, donc aucun mail. `refresh` et `logout` ne publient rien (R171) : renou
 registerNotifications(app, { mailer: options.mailer });
 ```
 
-(`app.ts:39`). Comme `pingDatabase`, le mailer est une **option** de `buildApp` : les tests passent un faux
+(`app.ts:49`). Comme `pingDatabase`, le mailer est une **option** de `buildApp` : les tests passent un faux
 mailer qui garde les mails dans un tableau. Sans option, la composition choisit (voir plus haut), pour
 qu'un test qui ne s'intéresse pas aux mails n'en envoie jamais un vrai.
 

@@ -263,7 +263,7 @@ composition** de toute l'API (R13, R18).
 5. le cas d'usage la fait sauver par le PORT          application/use-cases/create-company.ts:32
    → l'adaptateur Prisma écrit dans PostgreSQL        infrastructure/prisma-company.repository.ts:63
 6. le presenter choisit les champs                    interface/http/companies.presenter.ts:13
-7. le controller envoie { code: 201, data }           shared/interface/http/responses.ts:23
+7. le controller envoie { data, meta } (201)        shared/interface/http/responses.ts:33
 ```
 
 ## `shared/` : ce qui sert à plusieurs modules

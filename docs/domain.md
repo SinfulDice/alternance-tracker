@@ -88,7 +88,7 @@ Règles prévues :
 
 - Le statut ne change que par une action dédiée (`POST /applications/:id/status`), jamais par un `PATCH`.
 - Chaque changement ajoute une ligne `StatusHistory` (ancien statut, nouveau, date, commentaire).
-- Un passage interdit renvoie une erreur 409 avec son propre `errCode` (à ajouter au tableau R31 du SPEC le moment venu).
+- Un passage interdit renvoie une erreur 409 avec son propre `code` (à ajouter au tableau R31 du SPEC le moment venu).
 - Chaque changement publie un événement interne (port `EventPublisher`, `shared/application/events.ts`) : c'est ce qui permettra de brancher
   les relances automatiques et les statistiques sans toucher au module `applications`.
 

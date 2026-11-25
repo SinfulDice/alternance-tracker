@@ -8,12 +8,13 @@ Ordre de lecture conseillé :
 1. [Vue d'ensemble](01-vue-d-ensemble.md) : les outils, les dossiers, et le trajet complet d'une requête.
 2. [Clean architecture](02-clean-architecture.md) : les couches domain → application → infrastructure / interface, les ports, les factories, module par module.
 3. [Base de données](03-base-de-donnees.md) : PostgreSQL, Docker, Prisma, migrations, seed, base de test.
-4. [Réponses, erreurs, validation, pagination, configuration](04-validation-et-erreurs.md) : les formats `{ code, data, meta? }` et `{ code, message, fields?, errCode }`, qui lance les erreurs, la validation dans les services, les doublons de la base, `?page=&limit=`.
+4. [Réponses, erreurs, validation, pagination, configuration](04-validation-et-erreurs.md) : les formats du cours `{ data, meta }` et `{ code, message, fields?, details? }`, l'identifiant de requête, qui lance les erreurs, la validation dans les services, les doublons de la base, `?page=&limit=`.
 5. [Tests et qualité](05-tests-et-qualite.md) : Vitest, `app.inject()`, ESLint qui vérifie l'architecture (et ses tests), Prettier.
-6. [Authentification JWT](06-authentification-jwt.md) : comptes, access et refresh tokens, cookie, argon2, isolation des données entre utilisateurs.
+6. [Authentification JWT](06-authentification-jwt.md) : comptes, access et refresh tokens, cookie, argon2, familles de refresh tokens et détection du rejeu, isolation des données entre utilisateurs.
 7. [Événements et mails](07-evenements-et-mails.md) : le bus d'événements, le module `notifications`, nodemailer et Mailpit.
 8. [La console web](08-console-web.md) : la page qui appelle l'API, le proxy de Vite, le jeton en mémoire, le refresh automatique.
 9. [Rôles et permissions](09-roles-et-permissions.md) : les droits rangés en bits dans un entier, les rôles, `requirePermission`, les routes d'administration.
+10. [Le flux en direct (SSE)](10-flux-en-direct-sse.md) : `GET /events`, le module `realtime`, garder une réponse ouverte, lire le flux avec `fetch` dans la console.
 
 Ces documents expliquent le _comment_ et le _pourquoi_. Les règles exactes (ce que l'API doit faire)
 sont dans `SPEC.md` : en cas de doute, c'est lui qui fait foi.

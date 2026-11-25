@@ -14,7 +14,7 @@ seul `app.ts` le branche (R173, vérifié par ESLint).
 | `application/mailer.ts`                                 | application    | Port `Mailer` et type `Mail`                                      |
 | `application/notifications.deps.ts`                     | application    | `{ mailer, mailFrom }`                                            |
 | `application/paris-date.ts`                             | application    | La date en français, heure de Paris                               |
-| `application/use-cases/send-*.ts`                       | application    | Un cas d'usage par mail (bienvenue, connexion, profil)            |
+| `application/use-cases/send-*.ts`                       | application    | Un cas d'usage par mail (bienvenue, connexion, profil, rejeu)     |
 | `infrastructure/smtp-mailer.ts`                         | infrastructure | Adaptateur nodemailer (SMTP), et `silentMailer`                   |
 | `interface/events/notifications.listeners.ts`           | interface      | Relie chaque événement à un cas d'usage (l'équivalent des routes) |
 | `notifications.module.ts`                               | composition    | `registerNotifications(app, { mailer?, subscriber? })`            |
@@ -23,11 +23,12 @@ seul `app.ts` le branche (R173, vérifié par ESLint).
 
 ## Mails envoyés
 
-| Événement         | Sujet                              |
-| ----------------- | ---------------------------------- |
-| `user.registered` | `Bienvenue sur Alternance Tracker` |
-| `user.logged_in`  | `Nouvelle connexion à ton compte`  |
-| `user.updated`    | `Ton profil a été modifié`         |
+| Événement                | Sujet                               |
+| ------------------------ | ----------------------------------- |
+| `user.registered`        | `Bienvenue sur Alternance Tracker`  |
+| `user.logged_in`         | `Nouvelle connexion à ton compte`   |
+| `user.updated`           | `Ton profil a été modifié`          |
+| `session.reuse_detected` | `Alerte : une session a été fermée` |
 
 Un mail qui échoue est écrit dans les logs ; l'action de l'utilisateur réussit quand même (R172).
 

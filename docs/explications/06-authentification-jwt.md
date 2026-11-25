@@ -69,22 +69,22 @@ courte.
 
 ```
 1. POST /auth/register  ou  POST /auth/login   { email, password }
-     ← 201/200 { code, data: { user, accessToken } }   + cookie refresh_token
+     ← 201/200 { data: { user, accessToken }, meta }   + cookie refresh_token
 
 2. GET /api/v1/companies
      Authorization: Bearer <accessToken>
      ← 200 (seulement MES entreprises)
 
 3. … 15 minutes plus tard, le même appel …
-     ← 401 { …, errCode: INVALID_ACCESS_TOKEN }   (jeton expiré)
+     ← 401 { code: INVALID_ACCESS_TOKEN, … }   (jeton expiré)
 
 4. POST /auth/refresh    (le navigateur envoie le cookie tout seul)
-     ← 200 { code, data: { accessToken } }  + NOUVEAU cookie ; l'ancien est supprimé
+     ← 200 { data: { accessToken }, meta }  + NOUVEAU cookie ; l'ancien est marqué « utilisé »
 
 5. on refait l'appel de l'étape 2 avec le nouveau jeton → 200
 
-6. POST /auth/logout  → le refresh token est supprimé en base, le cookie effacé
-     ← 200 { code: 200, data: null }
+6. POST /auth/logout  → toute la famille du jeton est supprimée en base, le cookie effacé
+     ← 200 { data: null, meta }
 ```
 
 Pour essayer avec `curl` (`-c` enregistre les cookies dans un fichier, `-b` les renvoie) :
@@ -233,7 +233,7 @@ dont l'identité **voyage en HTTP** : il signe l'access token (`reply.jwtSign`) 
 (`reply.setCookie`), voir `interface/http/identity.controller.ts:30-34`. Signer un JWT, c'est du HTTP :
 c'est pour ça que ça reste dans `interface/`.
 
-**Les erreurs du module** sont dans `domain/identity.errors.ts`, chacune avec son `errCode` (R31) :
+**Les erreurs du module** sont dans `domain/identity.errors.ts`, chacune avec son `code` (R31) :
 `INVALID_CREDENTIALS` (mauvais login), `INVALID_ACCESS_TOKEN`, `INVALID_REFRESH_TOKEN`, `ACCOUNT_NOT_FOUND`
 (jeton valide mais compte supprimé), toutes de genre `unauthorized` (401), et `EMAIL_ALREADY_USED`, de
 genre `conflict` (409). Comme pour `companies`, deux inscriptions simultanées avec le même email ne donnent
@@ -290,14 +290,16 @@ await argon2.verify(hash, 'autre'); // false
 
 ### Les sessions (refresh tokens)
 
-Une session est une **entité** du domaine (`domain/session.ts:7`, R184) : `id`, `userId`, `tokenHash`,
-`expiresAt`, `createdAt`.
+Une session est une **entité** du domaine (`domain/session.ts:14-22`, R184) : `id`, `userId`, `familyId`,
+`tokenHash`, `usedAt`, `expiresAt`, `createdAt`. Une ligne = **un** refresh token.
 
-- `openSession` (`session.ts:22-36`) calcule `expiresAt` = maintenant + 7 jours. `now` est **donné** par
-  l'horloge (port `Clock`) : en test, on sait exactement quand elle expire.
-- `isSessionExpired` (`session.ts:39-41`) : expirée **à partir** de `expiresAt` (`<=`). Le test unitaire
-  avance une fausse horloge de 7 jours pile et vérifie le refus.
-- `startSession` (`application/identity.helpers.ts:17-31`) assemble le tout : tirer un jeton, calculer son
+- `openSession` (`session.ts:32-48`) calcule `expiresAt` = maintenant + 7 jours. `now` est **donné** par
+  l'horloge (port `Clock`) : en test, on sait exactement quand elle expire. Sans `familyId` (une connexion),
+  la famille prend l'id de la session elle-même (`:43`) : c'est le début d'une nouvelle famille.
+- `isSessionExpired` (`session.ts:52`) : expirée **à partir** de `expiresAt` (`<=`). `isSessionUsed`
+  (`:57-58`) : `usedAt` n'est pas vide.
+- `startSession` (`application/identity.helpers.ts:19-38`) assemble le tout : effacer d'abord les jetons
+  expirés de l'utilisateur (`:25`, R138 : la table ne grossit pas sans fin), tirer un jeton, calculer son
   empreinte, ouvrir la session, l'enregistrer, renvoyer le jeton **en clair** (il ne sera donné qu'une fois,
   au navigateur).
 - L'adaptateur `crypto-token-generator.ts:7` : `randomBytes(32)` tire 32 octets **vraiment** aléatoires
@@ -306,22 +308,59 @@ Une session est une **entité** du domaine (`domain/session.ts:7`, R184) : `id`,
 - Pourquoi SHA-256 est correct ici, alors qu'il est interdit pour les mots de passe ? Un mot de passe
   humain se devine (dictionnaire), donc il faut un hachage lent. 32 octets aléatoires, c'est 2²⁵⁶
   possibilités : impossible à deviner, même vite. L'empreinte protège seulement en cas de fuite de la base.
-- Chaque connexion crée **sa propre ligne** : se connecter sur le téléphone ne déconnecte pas
-  l'ordinateur (R134).
 
-### La rotation : `application/use-cases/refresh-session.ts`
+### Les familles (R135)
 
-À chaque `/auth/refresh`, l'ancien refresh token est **supprimé** et un nouveau est donné (R131). Un refresh
-token volé ne sert donc qu'**une seule fois**.
+Une **famille** est la chaîne des jetons d'**une** connexion : le jeton du login, puis celui qui l'a
+remplacé, puis le suivant… Tous ont le même `familyId`.
 
-Détail important, `refresh-session.ts:22-25` : on supprime avec `sessions.delete(id)`, qui renvoie `true`
-seulement si la ligne était encore là (l'adaptateur `prisma-session.repository.ts:20-23` utilise
-`deleteMany`, qui renvoie le nombre de lignes supprimées). Si deux requêtes utilisent le même jeton **au
-même instant**, une seule obtient `true` : l'autre reçoit un 401 `INVALID_REFRESH_TOKEN`. Sans ça, les deux
-pourraient passer la vérification avant que l'une supprime la ligne, et un jeton servirait deux fois.
-C'est une **condition de course** (_race condition_).
+```
+login sur l'ordinateur → A1 ─refresh→ A2 ─refresh→ A3     famille A
+login sur le téléphone → B1 ─refresh→ B2                  famille B
+```
 
-Un jeton expiré est aussi supprimé au passage : il ne servira plus jamais.
+Se connecter sur le téléphone ne déconnecte pas l'ordinateur (R134) : ce sont deux familles. Le logout
+(`use-cases/logout.ts:11-12`) supprime **toute** la famille du jeton (R133), donc seulement cet appareil.
+
+En base, la colonne `family_id` a un index (`prisma/schema.prisma`, `@@index([familyId])`), car on
+supprime souvent « toute la famille X ». La migration `20261125152936_refresh_token_families` a été
+retouchée à la main : les jetons déjà en base reçoivent leur propre id comme famille, avant que la colonne
+devienne obligatoire.
+
+### La rotation et le rejeu : `application/use-cases/refresh-session.ts`
+
+À chaque `/auth/refresh`, un nouveau jeton est donné, et l'ancien n'est **pas supprimé** : il est marqué
+**utilisé** (`usedAt`), et gardé jusqu'à son expiration (R131). Pourquoi le garder ? Pour reconnaître un
+**rejeu** : si un jeton déjà utilisé revient, quelqu'un en a fait une copie (un voleur, ou le vrai
+utilisateur pendant que le voleur a pris la suite). On ne sait pas qui est qui, donc on ferme **toute la
+famille** (R136), comme le demande le cours : « considérer la réutilisation d'un ancien refresh token
+comme un signe de compromission ».
+
+Les vérifications, dans l'ordre (`refresh-session.ts:27-57`) :
+
+1. pas de jeton, ou jeton inconnu → 401 `INVALID_REFRESH_TOKEN` (`:28-31`) ;
+2. jeton **déjà utilisé** → rejeu (`:34`) ;
+3. jeton expiré → on supprime sa famille, 401 `INVALID_REFRESH_TOKEN` (`:36-39`) ;
+4. on le marque utilisé ; si c'est refusé, une autre requête vient de l'utiliser → rejeu (`:42-44`) ;
+5. compte suspendu → famille supprimée, 403 (`:46-50`, document 9) ;
+6. nouveau jeton **dans la même famille** (`:51`).
+
+`replayDetected` (`:61-73`) supprime la famille, publie l'événement `session.reuse_detected` (le module
+`notifications` envoie alors un mail d'alerte, document 7), puis lance le 401 `REFRESH_TOKEN_REUSED`.
+Le type de retour `Promise<never>` veut dire « cette fonction ne revient jamais normalement » : elle
+finit toujours par lancer une erreur.
+
+**Deux requêtes en même temps** (R137, une _condition de course_). `markUsed`
+(`prisma-session.repository.ts:21`) fait un `updateMany` avec la condition `usedAt IS NULL` : la base
+n'accepte qu'une seule des deux, qui reçoit `true`. L'autre est traitée comme un rejeu. Mais attention :
+la gagnante peut encore être en train d'enregistrer son nouveau jeton quand la perdante supprime la
+famille, et ce nouveau jeton survivrait. D'où la dernière vérification (`:55`) : après avoir enregistré,
+la gagnante vérifie que l'ancien jeton existe encore ; s'il a disparu, la famille a été fermée, et elle
+se ferme aussi. Résultat : aucun jeton de la famille ne survit.
+
+⚠️ Conséquence pratique : deux onglets qui font un refresh **au même moment** avec le même cookie sont
+déconnectés. La console web ne fait qu'un refresh à la fois (document 8), donc ça n'arrive qu'avec
+plusieurs onglets ouverts. C'est le comportement strict demandé par le cours.
 
 ### Le cookie : `interface/http/identity.cookies.ts`
 
@@ -393,5 +432,5 @@ Depuis la section 16, ce compte est en **lecture seule** (rôle `demo`, R316) ; 
 ## Ce qui viendra plus tard
 
 Changer d'email ou de mot de passe, supprimer son compte, limiter les tentatives de connexion (contre les
-attaques par force brute), détecter la réutilisation d'un refresh token volé, CORS avec cookies quand le
+attaques par force brute), CORS avec cookies quand le
 front appellera l'API (`SPEC.md`, section 12).

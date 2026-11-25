@@ -162,6 +162,7 @@ apps/api/
     │   ├── companies/         # ✅ CRUD complet : le module de référence
     │   ├── identity/          # ✅ comptes, sessions, JWT (access + refresh), /me, rôles, /admin/users
     │   ├── notifications/     # ✅ mails en réaction aux événements (pas de route), port Mailer
+    │   ├── realtime/          # ✅ GET /events : flux SSE des événements de l'utilisateur (pas de table)
     │   ├── offers/ applications/ interviews/ reminders/ documents/ insights/   # README seulement
     ├── shared/
     │   ├── domain/            # errors.ts : DomainError + kind (validation, unauthorized, forbidden, not_found,
@@ -195,27 +196,37 @@ apps/api/
 - **Le controller passe toujours par le presenter** (R16, R82) : jamais une entité envoyée telle quelle.
 - **Un controller ne contient aucune règle métier ni validation** (R14). Un cas d'usage ne connaît ni
   `request` ni `reply`.
-- **Les succès sont envoyés par les controllers** (R37) avec `sendData` / `sendPage` :
-  `{ "code", "data", "meta"? }` (R36). Rien à renvoyer → `sendData(reply, null)`, 200, jamais 204 (R29).
+- **Les succès sont envoyés par les controllers** (R37) avec `sendData` / `sendPage` : `{ "data", "meta" }`
+  (R36, format du cours), `meta` a toujours `requestId` et `timestamp` ; pas de statut dans le corps.
+  Suppression → `{ deleted: true }` ; rien à renvoyer (logout) → `sendData(reply, null)` ; jamais 204 (R29).
+- **Identifiant de requête** (R28) : `req_` + 8 hex (`genReqId`), dans `meta.requestId`, l'en-tête
+  `x-request-id` (toutes les réponses) et les logs.
 - **Une erreur vient toujours du domaine ou d'un cas d'usage** (R38) : seuls `domain/` et `application/`
   importent les classes de `shared/domain/errors.ts` ou les fabriques `*.errors.ts`. Une erreur porte un
   **`kind`**, jamais un statut HTTP ; `httpStatusOf` (`shared/interface/http/error-handler.ts`) le traduit.
   Un nouveau cas = une ligne dans R31 **et** le type union de la classe. Le handler ne crée lui-même que
   `ROUTE_NOT_FOUND`, `BAD_REQUEST`, `REQUEST_ERROR` et `INTERNAL_ERROR`.
-- **Format d'erreur unique** : `{ "code", "message", "fields"?, "errCode" }`, à plat (R30). `fields` est un
-  objet « champ → message » (R32).
+- **Format d'erreur unique** : `{ "code", "message", "fields"?, "details"? }`, à plat (R30) ; `code` est le
+  code stable (`COMPANY_NOT_FOUND`). `fields` = « champ → liste de codes » (`too_small`, `unknown_field`, R32).
+  `details` = contexte sûr (R27) : `{ permission }` pour `PERMISSION_DENIED`, `{ name }` pour `COMPANY_NAME_TAKEN`.
 - **Pas d'erreur de la base vers le client** (R39) : l'adaptateur Prisma attrape le doublon prévu (`P2002`,
   `isUniqueViolation`) et renvoie une valeur (`DUPLICATE_NAME`…) déclarée dans le port ; le cas d'usage
   lance l'erreur métier. Le reste devient un 500 sans détail.
-- **Format de liste unique** : `?page=&limit=` → `{ "code": 200, "data": [...], "meta": { "page", "limit",
-"total" } }`. `paginated()` dans `shared/application/`, `toSkipTake()` dans `shared/infrastructure/db/`.
+- **Format de liste unique** : `?page=&limit=` → `{ "data": [...], "meta": { "requestId", "timestamp", "page",
+"limit", "total" } }`. `paginated()` dans `shared/application/`, `toSkipTake()` dans `shared/infrastructure/db/`.
 - **Toutes les routes sont sous `/api/v1`**.
 - **Authentification** (R140) : dans `app.ts`, toute route du bloc `protectedApi` exige un access token
   (hook `identity.authenticate`, qui fait décider le cas d'usage `checkAccessToken`). Seuls `/health` et
   `/auth/*` sont publics.
+- **Refresh tokens par familles** (R131-R138) : une famille = la chaîne des jetons d'une connexion. Le
+  jeton utilisé est marqué `usedAt` (pas supprimé) ; s'il revient → 401 `REFRESH_TOKEN_REUSED`, toute la
+  famille est supprimée, `session.reuse_detected` est publié (mail d'alerte). Logout = supprimer la famille.
 - **Événements** (R170-R173) : un cas d'usage publie par `deps.events.publish(...)` **après** une action
   réussie, sans secret dans le payload. `notifications` réagit avec ses écouteurs
   (`interface/events/`), en arrière-plan. **Aucun module n'importe `notifications`** : seul `app.ts` le branche.
+- **Flux en direct** (R320-R328, section 17) : module `realtime`, `GET /api/v1/events` en SSE (route
+  `hijack`, `ready`, ping 25 s, nettoyage sur `close` et `preClose`). Le tri des événements est dans
+  `application/live-events.ts` (il lit `AppEvents`, donc pas dans `domain/`). Aucun module ne l'importe.
 - **Permissions par bits** (R300-R317, section 16, suit le support de cours) : `users.permissions` est un
   `BIGINT` (un `bigint` en TS, `7n`), un bit par droit. **Un seul catalogue** : `shared/domain/permissions.ts`,
   noms `<DOMAINE>_<ACTION>`, bit jamais renuméroté ni réutilisé ; une nouvelle permission = le bit libre
@@ -237,7 +248,7 @@ apps/api/
    `pnpm db:migrate`.
 3. Copier `src/modules/companies/` et renommer. Adapter **de l'intérieur vers l'extérieur** :
    1. `domain/` : entité `Readonly`, objets valeur brandés, fonctions pures (`createX`, `updateX`…),
-      `x.errors.ts` (nouveaux `errCode` dans R31 **et** dans `shared/domain/errors.ts`) ;
+      `x.errors.ts` (nouveaux `code` dans R31 **et** dans `shared/domain/errors.ts`) ;
    2. `application/` : le port `x.repository.ts`, `x.deps.ts`, `x.schemas.ts` (avec les objets valeur),
       un fichier par cas d'usage dans `use-cases/` (`makeX(deps)`, `parseInput` en premier) ;
    3. `infrastructure/prisma-x.repository.ts` (`satisfies` le port, filtre `userId` partout, `P2002` → valeur) ;
@@ -283,6 +294,13 @@ apps/api/
   Pour tester les écritures, utiliser l'admin du seed (`ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `apps/api/.env`)
   ou un compte créé par `/auth/register` (rôle `user`). En test, `setPermissions(userId, n)` (`test/helpers.ts`)
   fabrique un admin : aucune route publique ne le permet.
+- **Le flux SSE ne se teste pas avec `app.inject()`** (il attend une fin de réponse qui ne vient jamais) :
+  `realtime.test.ts` lance l'app sur un vrai port (`app.listen({ port: 0 })`) et lit avec `fetch`.
+  `buildApp({ livePingIntervalMs })` raccourcit le ping. Une route `hijack` n'a plus les en-têtes de Fastify :
+  `x-request-id` y est remis à la main.
+- **Rejeu strict** (R137) : deux refresh simultanés avec le même cookie (deux onglets qui se rechargent)
+  ferment la famille → déconnexion. Voulu (cours). Ne pas « réparer » en tolérant un rejeu.
+- **`DomainError` porte un `kind`, pas le `statusCode` du cours** : le domaine ne connaît pas HTTP (R38).
 - **Mails** : en test, `buildApp()` sans option `mailer` n'envoie rien (`silentMailer`). Pour vérifier un
   mail, passer `recordingMailer()` (`test/helpers.ts`) et attendre avec `vi.waitFor` : le mail part
   **après** la réponse. Chaque `buildApp` s'abonne au bus (global au processus) : fermer l'app
@@ -306,7 +324,7 @@ apps/api/
 - Dans `.claude/`, seul `settings.json` est dans git (préparation des sessions cloud). `settings.local.json`,
   `skills/` et `agents/` restent sur la machine locale.
 
-## État actuel (mis à jour le 2026-11-25, soir)
+## État actuel (mis à jour le 2026-11-25, nuit)
 
 **Fait**
 
@@ -317,7 +335,7 @@ apps/api/
   refresh token de 7 jours en cookie httpOnly avec rotation, logout, `GET/PATCH /me`, argon2. Chaque
   entreprise appartient à un utilisateur, isolation stricte. Branche `feat/identity-jwt`.
 - Format des réponses (2026-11-18, consigne du cours, SPEC section 5) : succès `{ code, data, meta? }`,
-  erreurs `{ code, message, fields?, errCode }` avec des `errCode` précis, validation dans les services,
+  erreurs avec des codes précis (format revu depuis, voir plus bas), validation dans les services,
   doublons simultanés traduits en 409 (R39), règles R37/R38 vérifiées par ESLint. Branche
   `feat/response-format`.
 - Événements et mails (2026-11-18, consigne du cours, SPEC section 13) : bus `shared/events/` sur
@@ -337,7 +355,12 @@ apps/api/
 - Permissions alignées sur le support de cours (2026-11-25) : un seul catalogue, noms par domaine
   (`COMPANY_READ`, `COMPANY_WRITE`, `PROFILE_WRITE`, `USER_READ`, `USER_MANAGE`), colonne `BIGINT` et
   `bigint` en TypeScript, `hasAnyPermission`. Un essai de découpage noyau / contextes a été annulé (revert).
-- 219 tests, tous verts (207 API + 12 console web). `pnpm lint` et
+- **Alignement sur les 5 PDF du cours** (2026-11-25, branche `feat/course-pdfs`, partie de `feat/roles`) :
+  format `{ data, meta }` et erreurs `{ code, message, fields?, details? }` (SPEC section 5), identifiant de
+  requête, familles de refresh tokens et détection du rejeu (R131-R138), événements `company.*` et
+  `user.role_changed`, flux en direct SSE (module `realtime`, section 17) et sa section dans la console.
+  Explications : documents 4, 6, 7 et 10. **Règles nouvelles à faire relire** (marquées dans le SPEC).
+- 256 tests, tous verts (238 API + 18 console web). `pnpm lint` et
   `pnpm typecheck` propres.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` (2026-11-18, SPEC section 10) : **console de test de l'API**, pas le vrai front. Une page sans

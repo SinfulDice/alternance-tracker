@@ -148,7 +148,7 @@ export function makeCreateCompany({ companies, ids, clock }: CompaniesDeps) {
 ```
 
 (`modules/companies/application/use-cases/create-company.ts:22-26`). `requirePermission`
-(`permissions.ts:92`) lance une `ForbiddenError` : genre `forbidden`, `errCode` `PERMISSION_DENIED`. Le
+(`permissions.ts:92`) lance une `ForbiddenError` : genre `forbidden`, code `PERMISSION_DENIED`, avec `details: { permission }` (R27). Le
 gestionnaire central la traduit en **403** (`shared/interface/http/error-handler.ts:17-24`), comme toutes les
 erreurs (document 4).
 

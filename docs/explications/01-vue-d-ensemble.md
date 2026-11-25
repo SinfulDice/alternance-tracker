@@ -82,7 +82,7 @@ Exemple : `GET /api/v1/companies?city=bordeaux`. Les chemins partent de `apps/ap
 4. il demande la page au PORT CompanyRepository     modules/companies/application/use-cases/list-companies.ts:21
    → l'adaptateur Prisma interroge PostgreSQL       modules/companies/infrastructure/prisma-company.repository.ts:25
 5. le presenter choisit les champs à renvoyer       modules/companies/interface/http/companies.presenter.ts:29
-6. le controller envoie { code: 200, data, meta }   shared/interface/http/responses.ts:29
+6. le controller envoie { data, meta }             shared/interface/http/responses.ts:39
 ```
 
 Le cas d'usage ne sait pas que Prisma existe : il ne connaît que le port (un type). C'est le principe de
@@ -90,7 +90,7 @@ la clean architecture, expliqué dans le document 2.
 
 Si quelque chose échoue à n'importe quelle étape (jeton absent, permission manquante, paramètre
 invalide, entreprise introuvable), **le cas d'usage** lance une erreur métier (`throw`). Elle remonte toute seule jusqu'au
-gestionnaire central, qui la transforme en réponse `{ code, message, fields?, errCode }`
+gestionnaire central, qui la transforme en réponse `{ code, message, fields?, details? }`
 (`shared/interface/http/error-handler.ts:45`). C'est expliqué dans le document 4.
 
 ## Les commandes du quotidien

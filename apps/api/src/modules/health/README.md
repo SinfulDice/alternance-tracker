@@ -18,5 +18,5 @@ architecture, à lire en premier.
 
 Pas de `domain/` : il n'y a ni entité ni règle métier, seulement un cas d'usage.
 
-Réponses : `200 { "code": 200, "data": { "status": "ok", "db": "up" } }` ou `503 DATABASE_UNAVAILABLE`.
+Réponses : `200 { "data": { "status": "ok", "db": "up" }, "meta": … }` ou `503 DATABASE_UNAVAILABLE`.
 En test, `buildApp({ pingDatabase })` remplace le ping pour vérifier le 503 sans arrêter PostgreSQL.

@@ -34,7 +34,7 @@ const response = await app.inject({
   payload: { name: 'Acme' },
 });
 expect(response.statusCode).toBe(201);
-expect(response.json().data.name).toBe('Acme'); // { code: 201, data: { … } }
+expect(response.json().data.name).toBe('Acme'); // { data: { … }, meta: { … } }
 ```
 
 La requête traverse **toutes** les couches : routes, controller, cas d'usage (et sa validation), adaptateur
@@ -109,24 +109,28 @@ la même base : si deux fichiers tournaient en même temps, l'un viderait les ta
 
 Chemins depuis `apps/api/src/`. Les tests unitaires sont **à côté** du fichier qu'ils testent.
 
-| Fichier                                                                       | Sorte       | Ce qu'il vérifie                                                     |
-| ----------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------- |
-| `modules/companies/companies.test.ts`                                         | intégration | les règles du module (R60 à R82), l'isolation (R150-R153), R39, R183 |
-| `modules/companies/domain/company.test.ts`                                    | unitaire    | l'entité : immuable, `null`/`undefined`, objets valeur (R180-R183)   |
-| `modules/companies/application/use-cases/companies.use-cases.test.ts`         | unitaire    | les 5 cas d'usage avec le faux dépôt (R188)                          |
-| `modules/companies/interface/http/companies.presenter.test.ts`                | unitaire    | R82 : le presenter ne laisse sortir aucun champ en trop              |
-| `modules/identity/identity.test.ts`                                           | intégration | comptes, connexion, jetons, cookie, routes protégées, logs           |
-| `modules/identity/domain/identity.domain.test.ts`                             | unitaire    | `User` et `Session` : email normalisé, expiration (R181, R184)       |
-| `modules/identity/application/use-cases/identity.use-cases.test.ts`           | unitaire    | les 7 cas d'usage, événements publiés ou non (R188)                  |
-| `modules/notifications/notifications.test.ts`                                 | intégration | R171 à R179 : quels mails partent, et quand l'envoi échoue           |
-| `modules/notifications/application/use-cases/notifications.use-cases.test.ts` | unitaire    | le texte des 3 mails (R174, R186)                                    |
-| `modules/health/application/use-cases/check-health.test.ts`                   | unitaire    | R50, R51, R187                                                       |
-| `shared/infrastructure/config/env.test.ts`                                    | unitaire    | R20, R110 : une variable manquante ou fausse empêche le démarrage    |
-| `shared/interface/http/http.test.ts`                                          | intégration | format d'erreur, route inconnue, JSON mal formé, `/health`, R31 R38  |
-| `shared/application/parse-input.test.ts`                                      | unitaire    | R32 : la forme de `fields`                                           |
-| `shared/infrastructure/events/bus.test.ts`                                    | unitaire    | R170, R172 : le bus d'événements seul (document 7)                   |
-| `shared/lint-rules.test.ts`                                                   | —           | R12, R13, R17, R37, R38, R173 : ESLint refuse les imports interdits  |
-| `apps/web/src/api/client.test.ts` (hors API)                                  | unitaire    | R102 à R104 : le client de la console web (document 8)               |
+| Fichier                                                                                     | Sorte                  | Ce qu'il vérifie                                                     |
+| ------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| `modules/companies/companies.test.ts`                                                       | intégration            | les règles du module (R60 à R82), l'isolation (R150-R153), R39, R183 |
+| `modules/companies/domain/company.test.ts`                                                  | unitaire               | l'entité : immuable, `null`/`undefined`, objets valeur (R180-R183)   |
+| `modules/companies/application/use-cases/companies.use-cases.test.ts`                       | unitaire               | les 5 cas d'usage avec le faux dépôt (R188)                          |
+| `modules/companies/interface/http/companies.presenter.test.ts`                              | unitaire               | R82 : le presenter ne laisse sortir aucun champ en trop              |
+| `modules/identity/identity.test.ts`                                                         | intégration            | comptes, connexion, jetons, cookie, routes protégées, logs           |
+| `modules/identity/domain/identity.domain.test.ts`                                           | unitaire               | `User` et `Session` : email normalisé, expiration (R181, R184)       |
+| `modules/identity/application/use-cases/identity.use-cases.test.ts`                         | unitaire               | les 7 cas d'usage, événements publiés ou non (R188)                  |
+| `modules/notifications/notifications.test.ts`                                               | intégration            | R171 à R179 : quels mails partent, et quand l'envoi échoue           |
+| `modules/notifications/application/use-cases/notifications.use-cases.test.ts`               | unitaire               | le texte des 3 mails (R174, R186)                                    |
+| `modules/identity/roles.test.ts` et `application/use-cases/roles.use-cases.test.ts`         | intégration / unitaire | R300 à R317 : rôles, bits, 403, administration                       |
+| `modules/realtime/realtime.test.ts`                                                         | intégration            | R320 à R326 : le flux en direct, sur un vrai port, lu avec `fetch`   |
+| `modules/realtime/application/use-cases/watch-events.test.ts`, `interface/http/sse.test.ts` | unitaire               | R322, R324, R326 et le format SSE                                    |
+| `modules/health/application/use-cases/check-health.test.ts`                                 | unitaire               | R50, R51, R187                                                       |
+| `shared/infrastructure/config/env.test.ts`                                                  | unitaire               | R20, R110 : une variable manquante ou fausse empêche le démarrage    |
+| `shared/interface/http/http.test.ts`                                                        | intégration            | format d'erreur, route inconnue, JSON mal formé, `/health`, R31 R38  |
+| `shared/application/parse-input.test.ts`                                                    | unitaire               | R32 : la forme de `fields`                                           |
+| `shared/infrastructure/events/bus.test.ts`                                                  | unitaire               | R170, R172 : le bus d'événements seul (document 7)                   |
+| `shared/lint-rules.test.ts`                                                                 | —                      | R12, R13, R17, R37, R38, R173 : ESLint refuse les imports interdits  |
+| `apps/web/src/api/sse.test.ts` (hors API)                                                   | unitaire               | R328 : `parseSse` découpe le flux                                    |
+| `apps/web/src/api/client.test.ts` (hors API)                                                | unitaire               | R102 à R104 : le client de la console web (document 8)               |
 
 ## ESLint : il vérifie aussi l'architecture
 

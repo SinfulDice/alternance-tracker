@@ -35,10 +35,15 @@ copier ce dossier et adapter (voir « Ajouter un module » dans le `CLAUDE.md` �
 | `GET`    | `/companies/:id` | 200, ou 404 `COMPANY_NOT_FOUND`               |
 | `POST`   | `/companies`     | 201, ou 400 / 409 `COMPANY_NAME_TAKEN`        |
 | `PATCH`  | `/companies/:id` | 200, ou 400 / 404 / 409                       |
-| `DELETE` | `/companies/:id` | 200 `{ code: 200, data: null }`, ou 404       |
+| `DELETE` | `/companies/:id` | 200 `{ data: { deleted: true } }`, ou 404     |
 
-Succès : `{ "code", "data", "meta"? }`. Erreurs : `{ "code", "message", "fields"?, "errCode" }` (SPEC
-section 5). Sans jeton : 401 `INVALID_ACCESS_TOKEN`.
+Succès : `{ "data", "meta" }`. Erreurs : `{ "code", "message", "fields"?, "details"? }` (SPEC
+section 5). Sans jeton : 401 `INVALID_ACCESS_TOKEN`. Un nom déjà pris : 409 `COMPANY_NAME_TAKEN` avec
+`details: { name }`.
+
+**Événements** (SPEC R171) : création, modification et suppression réussies publient `company.created`,
+`company.updated`, `company.deleted` (`{ userId, companyId, name }`), envoyés au flux en direct du
+module `realtime`. Aucun mail.
 
 ## Plus tard
 

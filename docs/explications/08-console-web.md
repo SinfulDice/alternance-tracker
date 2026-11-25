@@ -13,11 +13,12 @@ pnpm dev:web           # la console : http://localhost:5173
 ## Ce que tu vois
 
 - À gauche, les formulaires : **Santé**, **Compte** (inscription, connexion, profil, refresh, logout),
-  **Entreprises** (liste filtrée, création, modification, suppression), et un lien vers **Mailpit**.
+  **Entreprises** (liste filtrée, création, modification, suppression), **Événements en direct** (R328,
+  document 10) et un lien vers **Mailpit**.
 - À droite, la **dernière réponse brute** de l'API : méthode, URL, statut, et le JSON exactement comme
   l'API l'a envoyé (R102). Elle reste visible quand tu fais défiler la page.
 - En haut, « Connecté en tant que … » ou « Déconnecté ».
-- Une erreur s'affiche **à côté du formulaire** concerné : l'`errCode` et le message, et chaque entrée de
+- Une erreur s'affiche **à côté du formulaire** concerné : le `code` et le message, et chaque entrée de
   `fields` sous son champ (R106). On voit donc directement le format d'erreur du document 4.
 
 **Aucun design, exprès** (R100) : les styles par défaut du navigateur. `layout.css` ne fait que placer les
@@ -41,13 +42,16 @@ apps/web/src/
 ├── main.tsx                   ← démarre React, charge layout.css
 ├── App.tsx                    ← la page : état (dernière réponse, utilisateur), sections
 ├── api/
-│   ├── client.ts              ← LA porte vers l'API (jeton, refresh automatique)
-│   └── client.test.ts         ← ses tests (R102 à R104)
+│   ├── client.ts              ← LA porte vers l'API (jeton, refresh automatique, listen)
+│   ├── client.test.ts         ← ses tests (R102 à R104, R328)
+│   ├── sse.ts                 ← parseSse : découpe le texte du flux en messages
+│   └── sse.test.ts
 ├── ui.tsx                     ← petits morceaux partagés (Field, ErrorLine, fieldError…)
 ├── sections/
 │   ├── HealthSection.tsx
 │   ├── AccountSection.tsx
 │   ├── CompaniesSection.tsx
+│   ├── LiveEventsSection.tsx  ← Écouter / Arrêter le flux en direct (document 10)
 │   └── LastResponse.tsx
 └── layout.css                 ← mise en page seulement
 ```
@@ -59,8 +63,8 @@ le jeton : aucun composant n'y touche.
 
 ### Une « fermeture » pour cacher le jeton
 
-`createApiClient()` (`client.ts:37-107`) crée le client. Le jeton est une **variable locale** de cette
-fonction (`:41`) :
+`createApiClient()` (`client.ts:49-163`) crée le client. Le jeton est une **variable locale** de cette
+fonction (`:53`) :
 
 ```ts
 export function createApiClient(fetchFn = fetch) {
@@ -86,21 +90,21 @@ depuis n'importe où. En mémoire, il disparaît avec la page.
 Et le refresh token ? Il est dans un cookie **httpOnly** (document 6) : JavaScript ne peut pas le lire du
 tout, le navigateur l'envoie tout seul vers `/api/v1/auth`. D'où, au chargement de la page,
 `restoreSession()` : la console appelle `POST /auth/refresh`, et si le cookie est là, elle récupère un
-nouvel access token (`App.tsx:57-66`). Tu restes connecté après un rechargement, sans rien stocker.
+nouvel access token (`App.tsx:58-67`). Tu restes connecté après un rechargement, sans rien stocker.
 
 Vérifié dans le navigateur : après l'inscription, `localStorage`, `sessionStorage` et `document.cookie`
 sont **vides**.
 
-### `send` : une requête (`client.ts:51-65`)
+### `send` : une requête (`client.ts:63-77`)
 
 - ajoute `content-type: application/json` seulement s'il y a un corps ;
-- ajoute `Authorization: Bearer …` seulement pour une route protégée (`isPublic`, `:112-114`) ;
-- lit la réponse avec `readJson` (`:127-135`) : `null` si elle est vide, le texte brut si ce n'est pas du
+- ajoute `Authorization: Bearer …` seulement pour une route protégée (`isPublic`, `:168-170`) ;
+- lit la réponse avec `readJson` (`:184-192`) : `null` si elle est vide, le texte brut si ce n'est pas du
   JSON (une page d'erreur du proxy quand l'API est éteinte, par exemple) ;
-- appelle `rememberToken` (`:68-75`) : login, inscription et refresh réussis **donnent** un jeton ;
+- appelle `rememberToken` (`:80-87`) : login, inscription et refresh réussis **donnent** un jeton ;
   logout et refresh raté le **retirent**.
 
-### `call` : le renouvellement automatique (R104, `client.ts:88-96`)
+### `call` : le renouvellement automatique (R104, `client.ts:100-108`)
 
 L'access token vit 15 minutes. Quand il a expiré, une route protégée répond `401 INVALID_ACCESS_TOKEN`.
 Plutôt que d'afficher l'erreur, la console :
@@ -113,7 +117,7 @@ Seul `INVALID_ACCESS_TOKEN` déclenche ce mécanisme : un `ACCOUNT_NOT_FOUND` (c
 répare pas avec un refresh. Et on ne réessaie **qu'une fois** : pas de boucle infinie si l'API répond
 toujours 401.
 
-**Le piège des refresh en parallèle** (`:80-86`). Si deux requêtes expirent en même temps, elles
+**Le piège des refresh en parallèle** (`:92-98`). Si deux requêtes expirent en même temps, elles
 voudraient chacune faire un refresh. Or l'API fait **tourner** le refresh token (R131) : le premier refresh
 le remplace, et le second, envoyé avec l'ancien, est refusé. Résultat : déconnecté. La parade :
 
@@ -135,10 +139,10 @@ Le premier qui arrive lance le refresh et range sa **promesse** dans `refreshing
 secondes d'attente, un clic sur `GET /me` donne dans le réseau : `GET /me → 401`, puis
 `POST /auth/refresh → 200`, puis `GET /me → 200`. La page affiche le 200, toujours connectée.
 
-### Prévenir la page : `onSessionChange` (`client.ts:102-105`)
+### Prévenir la page : `onSessionChange` (`client.ts:158-161`)
 
 Le client garde une liste d'abonnés (le même principe que le bus d'événements du document 7) et les
-prévient à chaque connexion ou déconnexion (`setAccessToken`, `:44-48`). `App.tsx:45-52` s'abonne pour
+prévient à chaque connexion ou déconnexion (`setAccessToken`, `:56-60`). `App.tsx:46-53` s'abonne pour
 mettre à jour l'en-tête, y compris quand un refresh raté déconnecte la console.
 
 ## La page : `App.tsx`
@@ -150,13 +154,14 @@ mettre à jour l'en-tête, y compris quand un refresh raté déconnecte la conso
 - **`useState`** garde une valeur entre deux affichages ; la changer redessine la page.
 - **`useCallback`** garde **la même** fonction `run` d'un affichage à l'autre (sinon React en recréerait
   une à chaque fois).
-- **`useEffect`** lance du code **après** l'affichage : ici, l'abonnement (`:45-52`) et la restauration de
+- **`useEffect`** lance du code **après** l'affichage : ici, l'abonnement (`:46-53`) et la restauration de
   la session (`:57-66`).
 - **`useRef`** (`:57`) : en développement, React lance volontairement chaque `useEffect` **deux fois**
   (`StrictMode`, pour débusquer les bugs). Deux refresh en même temps feraient tourner le cookie deux fois :
   le `ref` garantit que la restauration ne se fait qu'une fois.
 
-- **`key={user?.id ?? 'logged-out'}`** sur `<CompaniesSection>` : quand la `key` d'un composant change,
+- **`key={user?.id ?? 'logged-out'}`** sur `<CompaniesSection>` (et une clé du même genre sur `<LiveEventsSection>`, qui coupe ainsi le flux à
+  la déconnexion) : quand la `key` d'un composant change,
   React le **jette et en recrée un neuf**. Après un logout, ou si quelqu'un d'autre se connecte, la section
   repart vide : on ne voit jamais les entreprises du compte précédent. (Défaut trouvé en relisant le code
   avant la PR, et vérifié dans le navigateur : 8 lignes avant le logout, 0 après.)
