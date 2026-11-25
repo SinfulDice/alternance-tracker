@@ -237,7 +237,7 @@ annoncé, donc aucun mail. `refresh` et `logout` ne publient rien (R171) : renou
 registerNotifications(app, { mailer: options.mailer });
 ```
 
-(`app.ts:39`). Comme `pingDatabase`, le mailer est une **option** de `buildApp` : les tests passent un faux
+(`app.ts:59`). Comme `pingDatabase`, le mailer est une **option** de `buildApp` : les tests passent un faux
 mailer qui garde les mails dans un tableau. Sans option, la composition choisit (voir plus haut), pour
 qu'un test qui ne s'intéresse pas aux mails n'en envoie jamais un vrai.
 

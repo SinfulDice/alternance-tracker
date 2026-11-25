@@ -53,7 +53,7 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 
 Deux fichiers séparés, exprès :
 
-- `apps/api/src/app.ts:32` : `buildApp()` **construit** l'application (logger, gestion des erreurs, routes)
+- `apps/api/src/app.ts:42` : `buildApp()` **construit** l'application (logger, gestion des erreurs, routes)
   mais **n'écoute pas** de port.
 - `apps/api/src/server.ts:6` l'appelle, puis `server.ts:22` lance vraiment l'écoute sur le port 3000.
 
@@ -63,7 +63,8 @@ port réseau. Ils testent donc exactement la même application que la vraie (voi
 `server.ts:14-19` gère aussi l'arrêt propre : quand tu fais `Ctrl+C`, le serveur finit les requêtes en
 cours, ferme la connexion à la base (`server.ts:9-11`), puis s'arrête.
 
-`app.ts:41-43` fabrique chaque module (sa **composition**, document 2), puis `app.ts:47-64` enregistre
+`app.ts:61-63` fabrique chaque module (sa **composition**, document 2), vérifie que leurs permissions ne
+se marchent pas dessus (`app.ts:47-51`, document 9, avant tout le reste), puis `app.ts:67-84` enregistre
 les routes. Tout est mis sous le préfixe `/api/v1` (règle R15) : le jour où on
 changera l'API de façon incompatible, on pourra créer `/api/v2` sans casser les anciens clients.
 

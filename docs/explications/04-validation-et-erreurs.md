@@ -232,7 +232,7 @@ Le controller passe la requête **telle quelle** au cas d'usage (`request.body`,
 
 ```ts
 return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
-  requirePermission(actor, PERMISSIONS.DATA_WRITE); // le droit d'abord (R309, document 9)
+  requirePermission(actor, CORE_PERMISSIONS.DATA_WRITE); // le droit d'abord (R309, document 9)
   const { userId } = actor;
   const fields = parseInput(createCompanySchema, rawBody);
 ```
@@ -296,7 +296,7 @@ C'est le plus petit module (R10, R187), donc un bon exemple des couches :
 - `health.module.ts:11-16` : la composition.
 
 Le ping est un port, donc il se remplace facilement. En test, `buildApp({ pingDatabase })` en donne un qui
-échoue exprès, pour vérifier le 503 sans arrêter PostgreSQL (`app.ts:16,41`).
+échoue exprès, pour vérifier le 503 sans arrêter PostgreSQL (`app.ts:24,61`).
 
 ## La configuration : `shared/infrastructure/config/env.ts`
 
@@ -330,7 +330,7 @@ valeur dont il a besoin en paramètre (`sessionTtlDays`, `mailFrom`…), il ne l
 
 ## Les logs
 
-Fastify intègre **pino**, un logger qui écrit une ligne par événement (`app.ts:73-82`) :
+Fastify intègre **pino**, un logger qui écrit une ligne par événement (`app.ts:94-103`) :
 
 - en développement, des lignes colorées et lisibles (`pino-pretty`) ;
 - en production, du JSON, facile à analyser par des outils ;

@@ -217,7 +217,7 @@ api.register(async (protectedApi) => {
 });
 ```
 
-(`app.ts:50-61`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
+(`app.ts:70-81`). C'est l'**encapsulation** de Fastify : chaque `register` crée un « contexte », et un hook
 ajouté dans un contexte ne s'applique **qu'aux routes de ce contexte**. Tout ce qui est enregistré dans
 `protectedApi` exige un jeton (R140). Un futur module `offers` y sera ajouté avec une ligne, et il sera
 protégé automatiquement : impossible d'oublier.
@@ -367,7 +367,7 @@ en intégration (vraie base) et en unitaire (le faux dépôt en mémoire filtre 
 
 ### Les logs ne doivent contenir aucun secret (R144)
 
-Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:75` ajoute
+Par défaut, Fastify ne loggue ni les en-têtes ni le corps des requêtes. Par sécurité, `app.ts:95` ajoute
 quand même un `redact` : si un jour l'en-tête `authorization` ou un cookie se retrouvait dans un log, pino
 le remplacerait par `[Redacted]`. Le test R144 lance l'app avec un vrai logger et vérifie qu'on n'y trouve
 ni le mot de passe, ni l'access token, ni le refresh token.
