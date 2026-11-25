@@ -1,6 +1,6 @@
 import { parseInput } from '../../../../shared/application/parse-input.js';
 import {
-  PERMISSIONS,
+  CORE_PERMISSIONS,
   requirePermission,
   type Actor,
 } from '../../../../shared/domain/permissions.js';
@@ -21,7 +21,7 @@ export function makeUpdateCompany({
     rawParams: unknown,
     rawBody: unknown,
   ): Promise<Company> {
-    requirePermission(actor, PERMISSIONS.DATA_WRITE); // SPEC R309
+    requirePermission(actor, CORE_PERMISSIONS.DATA_WRITE); // SPEC R309
     const { userId } = actor;
     // First the id, then the body: a bad id is reported before a bad body.
     const { id } = parseInput(companyIdParamsSchema, rawParams);

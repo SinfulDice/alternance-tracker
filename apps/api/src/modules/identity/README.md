@@ -22,6 +22,7 @@ refresh token, date d'expiration ; table `refresh_tokens`).
 | `application/identity.deps.ts`                                                                                                                               | application    | Tous les ports du module, et `SignedIn`                                                                       |
 | `application/identity.schemas.ts`                                                                                                                            | application    | Schémas Zod des entrées                                                                                       |
 | `application/identity.helpers.ts`                                                                                                                            | application    | `startSession`, `loadUser`                                                                                    |
+| `domain/identity.permissions.ts`                                                                                                                             | domain         | Les permissions du contexte : `USERS_READ` (bit 3), `USERS_MANAGE` (bit 4) (SPEC R300)                        |
 | `domain/role.ts`                                                                                                                                             | domain         | Les rôles (ensembles de bits), `roleOf`, `isSuspended` (SPEC R301)                                            |
 | `application/use-cases/*.ts`                                                                                                                                 | application    | register, login, refresh-session, logout, check-access-token, get-me, update-me, list-users, change-user-role |
 | `infrastructure/prisma-*.repository.ts`                                                                                                                      | infrastructure | Tables `users` et `refresh_tokens`                                                                            |
@@ -32,7 +33,7 @@ refresh token, date d'expiration ; table `refresh_tokens`).
 | `interface/http/identity.hooks.ts`                                                                                                                           | interface      | Hook `authenticate` (le cas d'usage `checkAccessToken` décide du 401/403, renvoie l'acteur)                   |
 | `interface/http/identity.cookies.ts`                                                                                                                         | interface      | Nom et options du cookie `refresh_token`                                                                      |
 | `interface/http/identity.presenter.ts`                                                                                                                       | interface      | L'utilisateur renvoyé par l'API, sans `passwordHash`                                                          |
-| `identity.module.ts`                                                                                                                                         | composition    | Renvoie `authRoutes`, `meRoutes`, `adminRoutes` et `authenticate` à `app.ts`                                  |
+| `identity.module.ts`                                                                                                                                         | composition    | Renvoie `authRoutes`, `meRoutes`, `adminRoutes`, `authenticate` et `permissions` à `app.ts`                   |
 | `identity.test.ts`, `roles.test.ts`                                                                                                                          | test           | Intégration (R111 à R144, R300 à R315)                                                                        |
 | `domain/identity.domain.test.ts`, `application/use-cases/identity.use-cases.test.ts`, `domain/role.test.ts`, `application/use-cases/roles.use-cases.test.ts` | test           | Unitaires, sans base (R180-R188, R301-R315)                                                                   |
 
@@ -62,7 +63,7 @@ Un utilisateur renvoyé contient `role` et `permissions` (les noms), jamais le n
 
 **Pour les autres modules** : un module qui a besoin de l'utilisateur connecté appelle
 `currentActor(request)` dans son controller, et passe l'acteur à son cas d'usage, qui commence par
-`requirePermission(actor, PERMISSIONS.X)`. Toute route enregistrée dans le
+`requirePermission(actor, CORE_PERMISSIONS.X)` (ou une permission de son propre contexte). Toute route enregistrée dans le
 bloc protégé de `app.ts` exige un jeton.
 
 ## Plus tard

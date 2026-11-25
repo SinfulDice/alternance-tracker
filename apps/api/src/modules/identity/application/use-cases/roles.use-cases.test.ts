@@ -54,7 +54,7 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(checkAccessToken(tokenOf(ana.user.id))).resolves.toEqual({
       userId: ana.user.id,
-      permissions: 7,
+      permissions: 3,
     });
 
     // The role changes in storage: the very next check sees it.
@@ -146,7 +146,7 @@ describe('roles in the identity use cases (no database)', () => {
     expect(users.rows.get(ana.user.id)?.permissions).toBe(1);
   });
 
-  it('R188 R312: unknown account → USER_NOT_FOUND; coach or custom → VALIDATION_ERROR', async () => {
+  it('R188 R312: unknown account → USER_NOT_FOUND; coach (not yet), custom → VALIDATION_ERROR', async () => {
     const { changeUserRole, account } = setup();
     const admin = await account('admin', ROLES.admin);
     const ana = await account('ana');
@@ -168,7 +168,7 @@ describe('roles in the identity use cases (no database)', () => {
     await expect(
       changeUserRole(admin.actor, { id: admin.user.id }, { role: 'user' }),
     ).rejects.toMatchObject({ kind: 'conflict', errCode: 'CANNOT_CHANGE_OWN_ROLE' });
-    expect(users.rows.get(admin.user.id)?.permissions).toBe(127);
+    expect(users.rows.get(admin.user.id)?.permissions).toBe(27);
   });
 
   it('R188 R314 R315: suspending closes every session of the account, and publishes nothing', async () => {

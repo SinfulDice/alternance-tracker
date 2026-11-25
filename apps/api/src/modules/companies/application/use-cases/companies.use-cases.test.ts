@@ -17,8 +17,8 @@ import { makeCompaniesUseCases } from './companies.use-cases.js';
  */
 
 // The actors of the tests: two ordinary users (role `user` = 7, SPEC R301).
-const ANA = { userId: 'user-ana', permissions: 7 };
-const BOB = { userId: 'user-bob', permissions: 7 };
+const ANA = { userId: 'user-ana', permissions: 3 };
+const BOB = { userId: 'user-bob', permissions: 3 };
 
 function setup() {
   const companies = inMemoryCompanyRepository();

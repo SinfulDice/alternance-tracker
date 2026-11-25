@@ -9,13 +9,14 @@ import {
   type TestUser,
 } from '../../../test/helpers.js';
 import { buildApp } from '../../app.js';
+import { definePermissions } from '../../shared/domain/permissions.js';
 import { prisma } from '../../shared/infrastructure/db/prisma.js';
 import { userResponseSchema } from './interface/http/identity.response-schemas.js';
 
 /** HTTP tests of the roles and permission bits (SPEC section 16, R300-R315). */
 
 const API = '/api/v1';
-const ROLE = { suspended: 0, demo: 1, user: 7, admin: 127 } as const;
+const ROLE = { suspended: 0, demo: 1, user: 3, admin: 27 } as const;
 
 let app: FastifyInstance;
 
@@ -55,12 +56,12 @@ function expectError(
 }
 
 describe('accounts and permission bits', () => {
-  it('R303 R304: a new account is stored with 7 (user); sending a role at register → 400', async () => {
+  it('R303 R304: a new account is stored with 3 (user); sending a role at register → 400', async () => {
     const ana = await account();
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
-    expect(row.permissions).toBe(7);
+    expect(row.permissions).toBe(3);
 
-    for (const extra of [{ role: 'admin' }, { permissions: 127 }]) {
+    for (const extra of [{ role: 'admin' }, { permissions: 27 }]) {
       const response = await app.inject({
         method: 'POST',
         url: `${API}/auth/register`,
@@ -77,13 +78,13 @@ describe('accounts and permission bits', () => {
 
     expect(userResponseSchema.parse(me)).toMatchObject({
       role: 'user',
-      permissions: ['DATA_READ', 'DATA_WRITE', 'DOCUMENTS_UPLOAD'],
+      permissions: ['DATA_READ', 'DATA_WRITE'],
     });
 
     await setPermissions(ana.user.id, ROLE.admin);
     const admin = (await request(ana, 'GET', '/me')).json().data;
     expect(admin.role).toBe('admin');
-    expect(admin.permissions).toHaveLength(7);
+    expect(admin.permissions).toEqual(['DATA_READ', 'DATA_WRITE', 'USERS_READ', 'USERS_MANAGE']);
   });
 });
 
@@ -227,7 +228,7 @@ describe('administration', () => {
     expect(row.updatedAt.getTime()).toBeGreaterThan(row.createdAt.getTime());
   });
 
-  it('R312: coach, custom or an unknown role → 400; unknown account → 404 USER_NOT_FOUND', async () => {
+  it('R312: coach (not yet), custom or an unknown role → 400; unknown account → 404 USER_NOT_FOUND', async () => {
     const admin = await account(ROLE.admin);
     const ana = await account();
 
@@ -274,5 +275,26 @@ describe('administration', () => {
     expect(await prisma.refreshToken.count({ where: { userId: ana.user.id } })).toBe(0);
     expect(await prisma.refreshToken.count()).toBe(2); // admin + the other one
     expectError(await request(ana, 'GET', '/me'), 403, 'ACCOUNT_SUSPENDED');
+  });
+});
+
+describe('the bit registry', () => {
+  it('R303: the database default is 3 (user)', async () => {
+    const [column] = await prisma.$queryRaw<{ column_default: string }[]>`
+      SELECT column_default FROM information_schema.columns
+      WHERE table_name = 'users' AND column_name = 'permissions'`;
+    expect(column?.column_default).toBe('3');
+  });
+
+  it('R318: a context that takes a bit already used stops the app from starting', () => {
+    // USERS_READ is bit 3 (identity): a second context on bit 3 is refused.
+    expect(() => buildApp({ extraPermissions: definePermissions({ THING_READ: 3 }) })).toThrow(
+      /USERS_READ \(bit 3\) and THING_READ \(bit 3\) collide/,
+    );
+  });
+
+  it('R318: a context on a free bit is accepted', async () => {
+    const other = buildApp({ extraPermissions: definePermissions({ THING_READ: 2 }) });
+    await other.close();
   });
 });

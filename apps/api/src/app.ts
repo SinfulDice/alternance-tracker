@@ -2,11 +2,19 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { companiesModule } from './modules/companies/companies.module.js';
 import type { DatabasePing } from './modules/health/application/database-ping.js';
 import { healthModule } from './modules/health/health.module.js';
-import { identityModule } from './modules/identity/identity.module.js';
+import {
+  identityModule,
+  permissions as IDENTITY_MODULE_PERMISSIONS,
+} from './modules/identity/identity.module.js';
 import {
   type Mailer,
   registerNotifications,
 } from './modules/notifications/notifications.module.js';
+import {
+  assertDistinctPermissions,
+  CORE_PERMISSIONS,
+  type PermissionCatalog,
+} from './shared/domain/permissions.js';
 import { config } from './shared/infrastructure/config/env.js';
 import { registerAuth } from './shared/interface/http/auth.js';
 import { registerErrorHandling } from './shared/interface/http/error-handler.js';
@@ -18,6 +26,8 @@ export type AppOptions = {
   logStream?: { write: (line: string) => void };
   /** Replaces the real mailer. Tests give a fake one that keeps the mails (SPEC R179). */
   mailer?: Mailer;
+  /** More permissions to check with the others. Only useful in tests, to prove a collision stops the app (SPEC R318). */
+  extraPermissions?: PermissionCatalog;
 };
 
 /**
@@ -30,6 +40,16 @@ export type AppOptions = {
  * its use cases and hands back what is needed here (routes, hooks).
  */
 export function buildApp(options: AppOptions = {}): FastifyInstance {
+  // SPEC R318: each context declares its own permission bits; two on the
+  // same bit would silently share a right, so the app refuses to start.
+  // Checked FIRST, before anything is built or subscribed to the event bus.
+  // A new context that declares permissions exports them from its `x.module.ts` and is added here.
+  assertDistinctPermissions(
+    CORE_PERMISSIONS,
+    IDENTITY_MODULE_PERMISSIONS,
+    options.extraPermissions ?? {},
+  );
+
   const app = Fastify({ logger: loggerOptions(options.logStream) });
 
   registerErrorHandling(app);

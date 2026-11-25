@@ -1,6 +1,6 @@
 import { parseInput } from '../../../../shared/application/parse-input.js';
 import {
-  PERMISSIONS,
+  CORE_PERMISSIONS,
   requirePermission,
   type Actor,
 } from '../../../../shared/domain/permissions.js';
@@ -21,7 +21,7 @@ import type { CompaniesDeps } from '../companies.deps.js';
  */
 export function makeCreateCompany({ companies, ids, clock }: CompaniesDeps) {
   return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
-    requirePermission(actor, PERMISSIONS.DATA_WRITE); // SPEC R309: before the data
+    requirePermission(actor, CORE_PERMISSIONS.DATA_WRITE); // SPEC R309: before the data
     const { userId } = actor;
     const fields = parseInput(createCompanySchema, rawBody);
     await assertNameIsFree(companies, userId, fields.name);
