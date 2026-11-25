@@ -77,7 +77,7 @@ Exemple : `GET /api/v1/companies?city=bordeaux`. Les chemins partent de `apps/ap
    et charge l'acteur (utilisateur + permissions)   modules/identity/application/use-cases/check-access-token.ts:18
 2. le controller passe la query brute               modules/companies/interface/http/companies.controller.ts:23
    au cas d'usage, avec l'acteur
-3. le cas d'usage exige DATA_READ (document 9)      modules/companies/application/use-cases/list-companies.ts:18
+3. le cas d'usage exige COMPANY_READ (document 9)   modules/companies/application/use-cases/list-companies.ts:18
    puis valide ?city= et ?page= (Zod)               modules/companies/application/use-cases/list-companies.ts:19
 4. il demande la page au PORT CompanyRepository     modules/companies/application/use-cases/list-companies.ts:21
    → l'adaptateur Prisma interroge PostgreSQL       modules/companies/infrastructure/prisma-company.repository.ts:25

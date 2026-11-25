@@ -41,16 +41,16 @@ Le branchement dans Fastify (plugins JWT et cookie, `currentActor`) est dans
 
 ## Routes (sous `/api/v1`)
 
-| Méthode | URL                | Accès   | Réponse                                                                        |
-| ------- | ------------------ | ------- | ------------------------------------------------------------------------------ |
-| `POST`  | `/auth/register`   | public  | 201 `data: { user, accessToken }` + cookie, ou 400 / 409                       |
-| `POST`  | `/auth/login`      | public  | 200 `data: { user, accessToken }` + cookie, ou 400 / 401                       |
-| `POST`  | `/auth/refresh`    | public  | 200 `data: { accessToken }` + nouveau cookie, ou 401                           |
-| `POST`  | `/auth/logout`     | public  | 200 `data: null`, cookie effacé                                                |
-| `GET`   | `/me`              | protégé | 200 l'utilisateur, ou 401                                                      |
-| `PATCH` | `/me`              | protégé | 200 l'utilisateur à jour (seulement `name`), ou 400 / 401 / 403 (`DATA_WRITE`) |
-| `GET`   | `/admin/users`     | protégé | 200 liste paginée, `?role=` (`USERS_READ`), ou 403                             |
-| `PATCH` | `/admin/users/:id` | protégé | 200 `{ role }` changé (`USERS_MANAGE`), ou 400 / 403 / 404 / 409               |
+| Méthode | URL                | Accès   | Réponse                                                                           |
+| ------- | ------------------ | ------- | --------------------------------------------------------------------------------- |
+| `POST`  | `/auth/register`   | public  | 201 `data: { user, accessToken }` + cookie, ou 400 / 409                          |
+| `POST`  | `/auth/login`      | public  | 200 `data: { user, accessToken }` + cookie, ou 400 / 401                          |
+| `POST`  | `/auth/refresh`    | public  | 200 `data: { accessToken }` + nouveau cookie, ou 401                              |
+| `POST`  | `/auth/logout`     | public  | 200 `data: null`, cookie effacé                                                   |
+| `GET`   | `/me`              | protégé | 200 l'utilisateur, ou 401                                                         |
+| `PATCH` | `/me`              | protégé | 200 l'utilisateur à jour (seulement `name`), ou 400 / 401 / 403 (`PROFILE_WRITE`) |
+| `GET`   | `/admin/users`     | protégé | 200 liste paginée, `?role=` (`USER_READ`), ou 403                                 |
+| `PATCH` | `/admin/users/:id` | protégé | 200 `{ role }` changé (`USER_MANAGE`), ou 400 / 403 / 404 / 409                   |
 
 **Événements** (SPEC R171) : après une action réussie, le cas d'usage publie `user.registered`,
 `user.logged_in` ou `user.updated` par le port `EventPublisher` (`src/shared/application/events.ts`). Il ne sait pas qui écoute (les mails
@@ -62,7 +62,7 @@ Un utilisateur renvoyé contient `role` et `permissions` (les noms), jamais le n
 
 **Pour les autres modules** : un module qui a besoin de l'utilisateur connecté appelle
 `currentActor(request)` dans son controller, et passe l'acteur à son cas d'usage, qui commence par
-`requirePermission(actor, PERMISSIONS.X)`. Toute route enregistrée dans le
+`requirePermission(actor, PERMISSIONS.X)` (catalogue unique `shared/domain/permissions.ts`). Toute route enregistrée dans le
 bloc protégé de `app.ts` exige un jeton.
 
 ## Plus tard

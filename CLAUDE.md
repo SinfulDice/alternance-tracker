@@ -165,7 +165,7 @@ apps/api/
     │   ├── offers/ applications/ interviews/ reminders/ documents/ insights/   # README seulement
     ├── shared/
     │   ├── domain/            # errors.ts : DomainError + kind (validation, unauthorized, forbidden, not_found,
-    │   │                      #   conflict, unavailable) ; permissions.ts : bits, Actor, requirePermission
+    │   │                      #   conflict, unavailable) ; permissions.ts : catalogue unique (bigint), Actor, requirePermission
     │   ├── application/       # parseInput, pagination, ports Clock, IdGenerator, EventPublisher/Subscriber
     │   ├── infrastructure/    # config/env.ts, db/ (prisma, errors, like, toSkipTake), events/bus.ts, horloge, uuid
     │   └── interface/http/    # error-handler (kind → statut), responses (sendData/sendPage), auth (JWT, currentActor)
@@ -216,8 +216,10 @@ apps/api/
 - **Événements** (R170-R173) : un cas d'usage publie par `deps.events.publish(...)` **après** une action
   réussie, sans secret dans le payload. `notifications` réagit avec ses écouteurs
   (`interface/events/`), en arrière-plan. **Aucun module n'importe `notifications`** : seul `app.ts` le branche.
-- **Permissions par bits** (R300-R317, section 16) : `users.permissions` est un entier, un bit par droit
-  (`shared/domain/permissions.ts`) ; les rôles sont des ensembles nommés (`identity/domain/role.ts`).
+- **Permissions par bits** (R300-R317, section 16, suit le support de cours) : `users.permissions` est un
+  `BIGINT` (un `bigint` en TS, `7n`), un bit par droit. **Un seul catalogue** : `shared/domain/permissions.ts`,
+  noms `<DOMAINE>_<ACTION>`, bit jamais renuméroté ni réutilisé ; une nouvelle permission = le bit libre
+  suivant + une migration pour les rôles concernés ; les rôles sont des ensembles nommés (`identity/domain/role.ts`).
   `checkAccessToken` relit les permissions en base à chaque requête et range l'**acteur**
   `{ userId, permissions }` dans `request.actor`. Chaque cas d'usage protégé reçoit l'acteur en premier
   argument et commence par `requirePermission(actor, PERMISSIONS.X)` (403 `PERMISSION_DENIED`), **avant**
@@ -275,6 +277,8 @@ apps/api/
 - **`JWT_SECRET`** est obligatoire (32 caractères min.) : sans lui, l'API, le seed et `prisma` refusent de
   démarrer. Les tests ont leur propre secret dans `vitest.config.ts`. Après un logout, l'access token reste
   valable jusqu'à son expiration (15 min) : c'est voulu (voir `docs/explications/06-authentification-jwt.md`).
+- **`bigint`** (R303) : jamais mélangé avec `number` (`7n & 1` ne compile pas), et jamais dans du JSON
+  (`JSON.stringify` refuse) : l'API n'envoie que des noms. En test, écrire `7n`, `31n`.
 - **Compte démo en lecture seule** (R316) : la console web connectée en démo reçoit 403 sur toute écriture.
   Pour tester les écritures, utiliser l'admin du seed (`ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `apps/api/.env`)
   ou un compte créé par `/auth/register` (rôle `user`). En test, `setPermissions(userId, n)` (`test/helpers.ts`)
@@ -327,10 +331,13 @@ apps/api/
   comportement de l'API** (R189 : les tests HTTP passent sans modification, vérifié aussi avec `curl` et
   Mailpit). Branche `refactor/clean-architecture`.
 - **Rôles et permissions par bits** (2026-11-25, SPEC section 16) : rôles `suspended`, `demo`, `user`,
-  `coach` (réservé), `admin` ; 403 `PERMISSION_DENIED` décidé dans les cas d'usage ; compte suspendu bloqué
+  `admin` ; 403 `PERMISSION_DENIED` décidé dans les cas d'usage ; compte suspendu bloqué
   partout (403 `ACCOUNT_SUSPENDED`) ; `GET /admin/users` et `PATCH /admin/users/:id` ; le compte démo est
   en lecture seule. Explication : `docs/explications/09-roles-et-permissions.md`. Branche `feat/roles`.
-- 216 tests, tous verts (204 API + 12 console web). `pnpm lint` et
+- Permissions alignées sur le support de cours (2026-11-25) : un seul catalogue, noms par domaine
+  (`COMPANY_READ`, `COMPANY_WRITE`, `PROFILE_WRITE`, `USER_READ`, `USER_MANAGE`), colonne `BIGINT` et
+  `bigint` en TypeScript, `hasAnyPermission`. Un essai de découpage noyau / contextes a été annulé (revert).
+- 219 tests, tous verts (207 API + 12 console web). `pnpm lint` et
   `pnpm typecheck` propres.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` (2026-11-18, SPEC section 10) : **console de test de l'API**, pas le vrai front. Une page sans

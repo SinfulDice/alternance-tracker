@@ -147,7 +147,7 @@ le langage du domaine (`Company`, pas « ligne de la table `companies` »).
 ```ts
 export function makeCreateCompany({ companies, ids, clock }: CompaniesDeps) {
   return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
-    requirePermission(actor, PERMISSIONS.DATA_WRITE); // 0. le droit d'écrire (R308, document 9)
+    requirePermission(actor, PERMISSIONS.COMPANY_WRITE); // 0. le droit d'écrire (R308, document 9)
     const { userId } = actor;
     const fields = parseInput(createCompanySchema, rawBody); // 1. valider (R38)
     await assertNameIsFree(companies, userId, fields.name); // 2. règle qui a besoin du stockage
@@ -257,7 +257,7 @@ composition** de toute l'API (R13, R18).
 1. Fastify trouve la route, le hook vérifie le JWT    interface/http/companies.routes.ts:16
    et charge l'acteur (utilisateur + permissions)
 2. le controller passe le corps brut au cas d'usage   interface/http/companies.controller.ts:33
-3. le cas d'usage exige DATA_WRITE                    application/use-cases/create-company.ts:24
+3. le cas d'usage exige COMPANY_WRITE                 application/use-cases/create-company.ts:24
    puis valide et vérifie le nom libre                application/use-cases/create-company.ts:26-27
 4. le DOMAINE construit l'entité (id, dates)          domain/company.ts:87
 5. le cas d'usage la fait sauver par le PORT          application/use-cases/create-company.ts:32

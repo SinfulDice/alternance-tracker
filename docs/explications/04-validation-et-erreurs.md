@@ -232,7 +232,7 @@ Le controller passe la requête **telle quelle** au cas d'usage (`request.body`,
 
 ```ts
 return async function createCompany(actor: Actor, rawBody: unknown): Promise<Company> {
-  requirePermission(actor, PERMISSIONS.DATA_WRITE); // le droit d'abord (R309, document 9)
+  requirePermission(actor, PERMISSIONS.COMPANY_WRITE); // le droit d'abord (R309, document 9)
   const { userId } = actor;
   const fields = parseInput(createCompanySchema, rawBody);
 ```
