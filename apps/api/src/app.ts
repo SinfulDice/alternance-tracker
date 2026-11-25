@@ -7,6 +7,7 @@ import {
   type Mailer,
   registerNotifications,
 } from './modules/notifications/notifications.module.js';
+import { realtimeModule } from './modules/realtime/realtime.module.js';
 import { config } from './shared/infrastructure/config/env.js';
 import { newRequestId } from './shared/infrastructure/request-id.js';
 import { registerAuth } from './shared/interface/http/auth.js';
@@ -19,6 +20,8 @@ export type AppOptions = {
   logStream?: { write: (line: string) => void };
   /** Replaces the real mailer. Tests give a fake one that keeps the mails (SPEC R179). */
   mailer?: Mailer;
+  /** Time between two heartbeats of the live stream (SPEC R325). Tests make it short. */
+  livePingIntervalMs?: number;
 };
 
 /**
@@ -48,6 +51,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const health = healthModule({ pingDatabase: options.pingDatabase });
   const identity = identityModule();
   const companies = companiesModule();
+  const realtime = realtimeModule({ pingIntervalMs: options.livePingIntervalMs });
 
   // Everything is served under /api/v1 (SPEC R15).
   // To add a module: build it above, then one `register(...)` line here, in the right block.
@@ -65,6 +69,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         protectedApi.register(identity.meRoutes, { prefix: '/me' });
         protectedApi.register(identity.adminRoutes, { prefix: '/admin' });
         protectedApi.register(companies.routes, { prefix: '/companies' });
+        // The live stream (SPEC section 17): protected like the others.
+        protectedApi.register(realtime.routes, { prefix: '/events' });
       });
     },
     { prefix: '/api/v1' },
