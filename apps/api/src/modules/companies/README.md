@@ -7,18 +7,25 @@ utilisateur (`userId`) : toutes les routes demandent un access token, et chacun 
 entreprises (SPEC R150 à R153). L'entreprise d'un autre donne 404, comme si elle n'existait pas. C'est le **module de référence** : pour créer un nouveau module,
 copier ce dossier et adapter (voir « Ajouter un module » dans le `CLAUDE.md` à la racine).
 
-## Fichiers
+## Fichiers (clean architecture, `docs/explications/02-clean-architecture.md`)
 
-| Fichier                       | Rôle                                                                    |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| `companies.routes.ts`         | Liste des URL, branche la validation et le controller                   |
-| `companies.controller.ts`     | HTTP uniquement : lit la requête, appelle le service, choisit le statut |
-| `companies.service.ts`        | Règles métier (404, nom unique…)                                        |
-| `companies.presenter.ts`      | Transforme une entreprise en réponse JSON (champs choisis un par un)    |
-| `companies.repository.ts`     | Seul fichier qui parle à la base                                        |
-| `companies.schemas.ts`        | Schémas Zod (entrées, sorties) et types dérivés                         |
-| `companies.test.ts`           | Tests d'intégration, nommés d'après les règles de `SPEC.md`             |
-| `companies.presenter.test.ts` | Tests unitaires du presenter (aucun champ en trop, R82)                 |
+| Fichier                                                                                                                     | Couche         | Rôle                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------- |
+| `domain/company.ts`                                                                                                         | domaine        | Entité `Company` (immuable), objets valeur, `createCompany`, `updateCompany` |
+| `domain/company.errors.ts`                                                                                                  | domaine        | `companyNotFound()`, `companyNameTaken()`                                    |
+| `application/company.repository.ts`                                                                                         | application    | Port `CompanyRepository` (un type)                                           |
+| `application/companies.deps.ts`                                                                                             | application    | Les ports du module : `companies`, `ids`, `clock`                            |
+| `application/companies.schemas.ts`                                                                                          | application    | Schémas Zod des entrées, faits avec les objets valeur                        |
+| `application/company-lookups.ts`                                                                                            | application    | `findOwnCompany` (404, R152), `assertNameIsFree` (R66)                       |
+| `application/use-cases/*.ts`                                                                                                | application    | Un cas d'usage par fichier (list, get, create, update, delete)               |
+| `infrastructure/prisma-company.repository.ts`                                                                               | infrastructure | Adaptateur Prisma du port : seul fichier qui parle à la base                 |
+| `interface/http/companies.routes.ts`                                                                                        | interface      | Liste des URL                                                                |
+| `interface/http/companies.controller.ts`                                                                                    | interface      | HTTP : passe la requête brute au cas d'usage, envoie le succès               |
+| `interface/http/companies.presenter.ts`                                                                                     | interface      | Entité → JSON, champ par champ (R82)                                         |
+| `interface/http/companies.response-schemas.ts`                                                                              | interface      | La forme des réponses                                                        |
+| `companies.module.ts`                                                                                                       | composition    | Donne les vrais adaptateurs aux cas d'usage, renvoie les routes              |
+| `companies.test.ts`                                                                                                         | test           | Intégration (vraie base), nommés d'après les règles de `SPEC.md`             |
+| `domain/company.test.ts`, `application/use-cases/companies.use-cases.test.ts`, `interface/http/companies.presenter.test.ts` | test           | Unitaires, sans base (R180-R183, R188, R82)                                  |
 
 ## Routes (sous `/api/v1`, toutes protégées : `Authorization: Bearer <accessToken>`, sinon 401)
 

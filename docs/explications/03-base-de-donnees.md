@@ -57,7 +57,8 @@ model Company {
   à un compteur `1, 2, 3`, un UUID ne laisse pas deviner combien d'entreprises existent.
 - `String?` : le `?` veut dire « facultatif » (la colonne accepte `NULL`).
 - `@db.VarChar(200)` : en base, texte limité à 200 caractères.
-- `@updatedAt` : Prisma met la date à jour tout seul à chaque modification.
+- `@default(uuid())`, `@default(now())`, `@updatedAt` : des valeurs par défaut, gardées comme filet de
+  sécurité. Depuis la clean architecture, c'est le **domaine** qui choisit l'id et les dates (R183, document 2) : l'adaptateur les envoie, et Prisma garde la valeur donnée (un test le vérifie, `companies.test.ts`).
 - `@map("created_at")` et `@@map("companies")` : en TypeScript on écrit `createdAt` (camelCase), en base la
   colonne s'appelle `created_at` (snake_case, la convention SQL).
 - `enum CompanySize` (`:15-20`) : seules les valeurs `TPE`, `PME`, `ETI`, `GE` sont acceptées, par la base
@@ -102,13 +103,15 @@ L'autre ajout à la main, au début de la deuxième migration (`migration.sql:1-
 n'ont pas de propriétaire. Prisma l'a signalé en créant la migration. Comme ce sont des données de dev
 fictives, on les supprime et le seed les recrée (R161).
 
-Pourquoi un index en plus de la vérification dans le service (`companies.service.ts:95`) ? Si deux
-requêtes arrivent au même instant, elles peuvent toutes les deux passer la vérification avant que l'une
-écrive. L'index est le **filet de sécurité** : la base refuse la deuxième insertion. Le repository
-reconnaît ce refus (erreur Prisma `P2002`) et le service répond le 409 habituel, jamais un 500 (R39,
-document 4).
+Pourquoi un index en plus de la vérification dans le cas d'usage
+(`modules/companies/application/company-lookups.ts:28`) ? Si deux requêtes arrivent au même instant,
+elles peuvent toutes les deux passer la vérification avant que l'une écrive. L'index est le **filet de
+sécurité** : la base refuse la deuxième insertion. L'adaptateur Prisma reconnaît ce refus (erreur `P2002`)
+et répond `DUPLICATE_NAME` ; le cas d'usage lance alors le 409 habituel, jamais un 500 (R39, document 4).
 
-### Le client Prisma : `shared/db/prisma.ts`
+### Le client Prisma : `shared/infrastructure/db/prisma.ts`
+
+Il est dans `infrastructure/` : seuls les adaptateurs ont le droit de l'importer (R17, vérifié par ESLint).
 
 - `prisma.ts:6` : Prisma 7 passe par un **adaptateur** (`@prisma/adapter-pg`), qui utilise le pilote `pg`
   pour se connecter à PostgreSQL avec `DATABASE_URL`.
@@ -125,23 +128,25 @@ La recherche `?q=` utilise `mode: 'insensitive'` (sans tenir compte des majuscul
 alors `ILIKE`, où `%` veut dire « n'importe quoi » et `_` « un caractère quelconque ». Sans protection,
 chercher `100%` trouverait **toutes** les entreprises qui contiennent `100`.
 
-`shared/db/like.ts:7-9` ajoute un `\` devant ces caractères pour qu'ils soient cherchés tels quels. Il est
-utilisé partout où du texte de l'utilisateur part dans une recherche (`companies.repository.ts:39,41,66`).
+`shared/infrastructure/db/like.ts:7-9` ajoute un `\` devant ces caractères pour qu'ils soient cherchés tels quels. Il est
+utilisé partout où du texte de l'utilisateur part dans une recherche (`modules/companies/infrastructure/prisma-company.repository.ts:32,35,58`).
 
 ### `pingDatabase` : vérifier que la base répond
 
-`shared/db/health.ts:4-6` lance `SELECT 1`, la requête la plus simple possible. La route `GET /health` s'en
-sert : 200 si la base répond, 503 sinon (R50, R51).
+`modules/health/infrastructure/prisma-database-ping.ts:5-7` lance `SELECT 1`, la requête la plus simple
+possible. C'est l'adaptateur du port `DatabasePing` (R187). Le cas d'usage `checkHealth` s'en sert :
+200 si la base répond, 503 sinon (R50, R51).
 
 ## Le seed : des données de départ
 
 `pnpm db:seed` lance `apps/api/prisma/seed.ts`, qui crée 8 entreprises bordelaises fictives.
 
-- Il crée d'abord un **compte de démo**, `demo@example.com` / `demo-password` (R160, `seed.ts:74-80`), à qui
-  appartiennent les 8 entreprises.
-- Il passe par les **repositories** (`seed.ts:84-85`), pas par du SQL : il bénéficie des mêmes fonctions
-  que l'API.
-- Il est **relançable** (R92) : le compte et les entreprises qui existent déjà sont sautés (`seed.ts:75,84`).
+- Il crée d'abord un **compte de démo**, `demo@example.com` / `demo-password` (R160, `seed.ts:89-103`), à
+  qui appartiennent les 8 entreprises.
+- Il construit les entités avec le **domaine** (`registerUser`, `createCompany`, `seed.ts:92,110`) et les
+  enregistre avec les **adaptateurs Prisma** (`seed.ts:100,109`), pas avec du SQL : mêmes règles que l'API.
+  Il n'appelle pas les cas d'usage, pour ne publier **aucun événement** (pas de mail de bienvenue, R176).
+- Il est **relançable** (R92) : le compte et les entreprises qui existent déjà sont sautés (`seed.ts:91,108`).
 
 ## La base de test
 

@@ -25,7 +25,7 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 ## 2. Stack et outillage
 
 - **R1** `[manuel]` Monorepo pnpm workspaces : `apps/api`, `apps/web` (`packages/` seulement si un besoin apparaît).
-- **R2** `[manuel]` API : Node.js LTS, TypeScript en mode `strict`, Fastify. (Contrainte du cours : Node.js + architecture n-tiers orientée métier.)
+- **R2** `[manuel]` API : Node.js LTS, TypeScript en mode `strict`, Fastify. (Contrainte du cours : Node.js + architecture orientée métier, en clean architecture depuis le 2026-11-25, section 3.)
 - **R3** `[manuel]` Base : PostgreSQL, accès via Prisma, migrations versionnées dans le repo.
 - **R4** `[manuel]` Validation avec Zod ; les types TypeScript des entrées/sorties sont dérivés des schémas Zod (jamais écrits deux fois).
 - **R5** `[manuel]` Scripts à la racine : `dev`, `build`, `test`, `lint`, `db:migrate`, `db:seed`.
@@ -68,8 +68,9 @@ composition (*.module.ts, app.ts) : le seul endroit qui assemble les couches
 
 ## 5. Format des réponses et erreurs _(réécrite le 2026-11-18, consigne du cours)_
 
-Trois principes : **les succès sont renvoyés par les controllers**, **une erreur vient toujours d'un
-service**, **une erreur de la base n'est jamais renvoyée au client**.
+Trois principes : **les succès sont renvoyés par les controllers**, **une erreur vient toujours du
+domaine ou d'un cas d'usage** (avant le 2026-11-25 : « d'un service »), **une erreur de la base n'est
+jamais renvoyée au client**.
 
 ### Succès
 
@@ -260,7 +261,7 @@ envoie les mails. Ainsi `identity` ne sait même pas que les mails existent : aj
 ne touche pas à son code.
 
 ```
-identity.service ──publish('user.registered')──▶ bus (shared/events) ──▶ notifications.service ──▶ shared/mail ──▶ SMTP
+register (identity) ──publish('user.registered')──▶ bus (shared/infrastructure/events) ──▶ sendWelcome (notifications) ──▶ Mailer ──▶ SMTP
 ```
 
 ### Bus d'événements

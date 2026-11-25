@@ -38,8 +38,9 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 │   │   ├── src/
 │   │   │   ├── server.ts     ← démarre le serveur
 │   │   │   ├── app.ts        ← construit l'application
-│   │   │   ├── modules/      ← un dossier par sujet métier (identity, companies, notifications…)
-│   │   │   └── shared/       ← ce qui sert à tous les modules (config, base, erreurs, événements, mails…)
+│   │   │   ├── modules/      ← un dossier par sujet métier (health, identity, companies, notifications…),
+│   │   │   │                   chacun en 4 couches : domain, application, infrastructure, interface
+│   │   │   └── shared/       ← ce qui sert à tous les modules, rangé avec les mêmes 4 couches
 │   │   └── test/             ← outils pour les tests
 │   └── web/                  ← la console de test de l'API (document 8), pas encore le vrai front
 ├── docker-compose.yml        ← la base PostgreSQL et Mailpit (faux serveur mail, document 7)
@@ -52,7 +53,7 @@ curl -H "Authorization: Bearer <jeton>" http://localhost:3000/api/v1/companies?c
 
 Deux fichiers séparés, exprès :
 
-- `apps/api/src/app.ts:27` : `buildApp()` **construit** l'application (logger, gestion des erreurs, routes)
+- `apps/api/src/app.ts:32` : `buildApp()` **construit** l'application (logger, gestion des erreurs, routes)
   mais **n'écoute pas** de port.
 - `apps/api/src/server.ts:6` l'appelle, puis `server.ts:22` lance vraiment l'écoute sur le port 3000.
 
@@ -62,29 +63,33 @@ port réseau. Ils testent donc exactement la même application que la vraie (voi
 `server.ts:14-19` gère aussi l'arrêt propre : quand tu fais `Ctrl+C`, le serveur finit les requêtes en
 cours, ferme la connexion à la base (`server.ts:9-11`), puis s'arrête.
 
-`app.ts:36-54` enregistre les routes. Tout est mis sous le préfixe `/api/v1` (règle R15) : le jour où on
+`app.ts:41-43` fabrique chaque module (sa **composition**, document 2), puis `app.ts:47-63` enregistre
+les routes. Tout est mis sous le préfixe `/api/v1` (règle R15) : le jour où on
 changera l'API de façon incompatible, on pourra créer `/api/v2` sans casser les anciens clients.
 
 ## Le trajet complet d'une requête
 
-Exemple : `GET /api/v1/companies?city=bordeaux`.
+Exemple : `GET /api/v1/companies?city=bordeaux`. Les chemins partent de `apps/api/src/`.
 
 ```
-1. Fastify reçoit la requête, trouve la route           companies.routes.ts:11
-   le hook authenticate fait vérifier le jeton JWT      modules/identity/identity.hooks.ts:12
-2. le controller lit l'utilisateur, passe la query      companies.controller.ts:17
-   brute au service
-3. le service valide ?city= et ?page= avec Zod          companies.service.ts:31
-   et prépare la pagination
-4. le repository interroge PostgreSQL (ses entreprises) companies.repository.ts:28
-5. le presenter choisit les champs à renvoyer           companies.presenter.ts:29
-6. le controller envoie { code: 200, data, meta }       shared/http/responses.ts:29
+1. Fastify trouve la route                          modules/companies/interface/http/companies.routes.ts:14
+   le hook authenticate fait vérifier le jeton JWT  modules/identity/interface/http/identity.hooks.ts:13
+2. le controller passe la query brute               modules/companies/interface/http/companies.controller.ts:22
+   au cas d'usage, avec l'id de l'utilisateur
+3. le cas d'usage valide ?city= et ?page= (Zod)     modules/companies/application/use-cases/list-companies.ts:13
+4. il demande la page au PORT CompanyRepository     modules/companies/application/use-cases/list-companies.ts:15
+   → l'adaptateur Prisma interroge PostgreSQL       modules/companies/infrastructure/prisma-company.repository.ts:25
+5. le presenter choisit les champs à renvoyer       modules/companies/interface/http/companies.presenter.ts:29
+6. le controller envoie { code: 200, data, meta }   shared/interface/http/responses.ts:29
 ```
+
+Le cas d'usage ne sait pas que Prisma existe : il ne connaît que le port (un type). C'est le principe de
+la clean architecture, expliqué dans le document 2.
 
 Si quelque chose échoue à n'importe quelle étape (jeton absent, paramètre invalide, entreprise
-introuvable), **le service** lance une erreur (`throw`). Elle remonte toute seule jusqu'au gestionnaire
-central, qui la transforme en réponse `{ code, message, fields?, errCode }`
-(`shared/http/error-handler.ts:26`). C'est expliqué dans le document 4.
+introuvable), **le cas d'usage** lance une erreur métier (`throw`). Elle remonte toute seule jusqu'au
+gestionnaire central, qui la transforme en réponse `{ code, message, fields?, errCode }`
+(`shared/interface/http/error-handler.ts:43`). C'est expliqué dans le document 4.
 
 ## Les commandes du quotidien
 

@@ -12,7 +12,8 @@ Le projet a deux vies : d'abord un **projet de cours de backend** (B3), construi
 du prof, puis un **outil personnel** utilisé au quotidien. L'auteur apprend : il doit comprendre le code
 et pouvoir le défendre à l'oral.
 
-**Contraintes du cours** : Node.js imposé, architecture **n-tiers orientée métier**. Rien d'autre.
+**Contraintes du cours** : Node.js imposé, architecture **orientée métier**, en **clean architecture**
+(consigne du 2026-11-25 : niveau complet, entités riches, sur toute l'API, avec des fonctions). Rien d'autre.
 
 ## Comment travailler ici
 
@@ -121,135 +122,146 @@ faire le travail de design du front en local, ou les commiter le moment venu.
 
 ## Architecture
 
-Le code est rangé **par contexte métier** (un dossier par sujet), et chaque module est découpé **en
-couches** (n-tiers). Une requête descend toujours dans le même sens :
+**Clean architecture** (SPEC section 3 et 14, explication : `docs/explications/02-clean-architecture.md`).
+Le code est rangé **par contexte métier** (un dossier par module), et chaque module comme `shared/` a les
+mêmes **4 couches**. Les imports vont toujours **vers le domaine** :
 
 ```
-requête HTTP
-   │
-   ▼
-routes       quelle URL, quelle fonction du controller
-   │
-   ▼
-controller   HTTP uniquement : passe la requête brute au service, envoie le succès { code, data }
-   │   ▲
-   │   └── presenter   transforme le résultat du service en réponse JSON (champs choisis un par un)
-   ▼
-service      valide les entrées (Zod), règles métier, lance TOUTES les erreurs. Ne connaît pas HTTP.
-   │
-   ▼
-repository   seul endroit qui parle à la base (Prisma)
-   │
-   ▼
-PostgreSQL
+        interface/ (Fastify, écouteurs)      infrastructure/ (Prisma, argon2, SMTP…)
+                         │                          │
+                         └──────────┬───────────────┘
+                                    ▼
+             application/   ports (types), schémas d'entrée, use-cases/
+                                    │
+                                    ▼
+             domain/        entités immuables, objets valeur (Zod brandés), erreurs métier
 ```
+
+Une requête : `routes → controller → cas d'usage → port → adaptateur Prisma → PostgreSQL`, puis
+`presenter → sendData`. Le cas d'usage ne connaît que le port (un type) ; c'est la composition
+(`<module>.module.ts`, puis `app.ts`) qui lui donne le vrai adaptateur.
+
+| Couche            | Contient                                                                    | Importe                       |
+| ----------------- | --------------------------------------------------------------------------- | ----------------------------- |
+| `domain/`         | entités `Readonly`, objets valeur, fonctions pures, `*.errors.ts`           | `domain/` (+ Zod)             |
+| `application/`    | ports, `*.deps.ts`, `*.schemas.ts`, `use-cases/` (factories `makeX(deps)`)  | `domain/`, `application/`     |
+| `infrastructure/` | adaptateurs (`prisma-*.repository.ts`, argon2, crypto, SMTP, bus, config)   | + Prisma, argon2, nodemailer… |
+| `interface/`      | `http/` (routes, controller, presenter, hooks, response-schemas), `events/` | + Fastify                     |
+| `*.module.ts`     | composition du module                                                       | tout son module, `shared/`    |
 
 ```
 apps/api/
-├── prisma/
-│   ├── schema.prisma          # tables
-│   ├── migrations/            # historique SQL versionné
-│   └── seed.ts
-├── test/                      # outils de test (base de test, remise à zéro)
+├── prisma/                    # schema.prisma, migrations/, seed.ts (passe par le domaine et les adaptateurs)
+├── test/
+│   ├── helpers.ts             # base de test, registerUser, recordingMailer
+│   └── fakes/                 # faux ports en mémoire pour les tests unitaires (R188)
 └── src/
     ├── modules/
+    │   ├── health/            # ✅ GET /health (le plus petit exemple des couches)
     │   ├── companies/         # ✅ CRUD complet : le module de référence
-    │   ├── identity/          # ✅ comptes, JWT (access + refresh), /me
-    │   ├── notifications/     # ✅ mails envoyés en réaction aux événements (pas de route)
-    │   ├── offers/            # README seulement
-    │   ├── applications/      # README seulement
-    │   ├── interviews/        # README seulement
-    │   ├── reminders/         # README seulement
-    │   ├── documents/         # README seulement
-    │   └── insights/          # README seulement (lecture seule)
+    │   ├── identity/          # ✅ comptes, sessions, JWT (access + refresh), /me
+    │   ├── notifications/     # ✅ mails en réaction aux événements (pas de route), port Mailer
+    │   ├── offers/ applications/ interviews/ reminders/ documents/ insights/   # README seulement
     ├── shared/
-    │   ├── config/env.ts      # variables d'environnement validées au démarrage
-    │   ├── db/                # client Prisma, ping, escapeLike, erreurs Prisma prévues (errors.ts)
-    │   ├── http/              # erreurs, handler central, réponses de succès, pagination, auth.ts (JWT)
-    │   ├── validation/        # parseInput() : la validation Zod appelée par les services
-    │   ├── health/            # GET /health (routes, controller, service)
-    │   ├── mail/              # Mailer : envoi SMTP (nodemailer), faux mailer des tests
-    │   └── events/            # bus d'événements (publish / subscribe, catalogue typé)
+    │   ├── domain/errors.ts   # DomainError + kind (validation, unauthorized, not_found, conflict, unavailable)
+    │   ├── application/       # parseInput, pagination, ports Clock, IdGenerator, EventPublisher/Subscriber
+    │   ├── infrastructure/    # config/env.ts, db/ (prisma, errors, like, toSkipTake), events/bus.ts, horloge, uuid
+    │   └── interface/http/    # error-handler (kind → statut), responses (sendData/sendPage), auth (JWT, currentUserId)
     ├── jobs/                  # tâches planifiées (vide)
     ├── generated/             # client Prisma généré (pas dans git)
-    ├── app.ts                 # construit l'app et enregistre les modules
+    ├── app.ts                 # racine de composition : construit l'app, assemble les modules
     └── server.ts              # démarre le serveur
 ```
 
-### Règles d'architecture
+### Règles d'architecture (la plupart vérifiées par ESLint, `eslint.config.mjs`, testées dans `shared/lint-rules.test.ts`)
 
-- **Un module n'importe jamais le repository d'un autre module**, uniquement son service (R13, vérifié
-  par ESLint).
-- **Seuls les `*.repository.ts` importent le client Prisma** (R12, vérifié par ESLint). Exceptions :
-  `shared/db/`, `server.ts`, les tests, le seed.
-- **Le controller passe toujours par le presenter** pour répondre (R16, R82) : jamais un objet Prisma
-  envoyé tel quel, sinon toute nouvelle colonne (`userId`, `passwordHash`…) fuiterait dans l'API.
-- **Un controller ne contient aucune règle métier ni validation** (R14) et un service ne connaît ni
+- **Règle des dépendances** (R12) : `domain` n'importe que `domain` ; `application` n'importe ni
+  `infrastructure` ni `interface` ; `infrastructure` et `interface` ne s'importent pas. Seuls
+  `*.module.ts`, `app.ts` et `server.ts` assemblent.
+- **Outils** (R17) : Prisma, argon2, nodemailer, `node:events` et la config **seulement dans
+  `infrastructure/`** (et dans la composition pour la config) ; Fastify et `@fastify/*` seulement dans
+  `interface/`. Zod est permis dans `domain/`, `application/` et `interface/`.
+- **Modules isolés** (R13) : un module n'importe **aucun fichier d'un autre module** ; `shared/` n'importe
+  aucun module. Un besoin entre modules = un port dans le module qui en a besoin, branché dans `app.ts`.
+- **Factories, pas de classes** (R18) : un cas d'usage est `makeX(deps)` qui renvoie la fonction. Les
+  ports sont des **types** ; un adaptateur est vérifié avec `satisfies Port` (R19). Seules les erreurs
+  sont des classes (pour `instanceof`).
+- **Domaine riche** (R180-R184) : entités `Readonly`, une fonction du domaine renvoie une **nouvelle**
+  entité. Les objets valeur sont des schémas Zod `.brand<'X'>()` réutilisés par les schémas d'entrée ;
+  une chaîne brute ne compile pas à leur place. L'id et les dates viennent des ports `IdGenerator` et
+  `Clock` (jamais `new Date()` ni `randomUUID()` dans le domaine ou un cas d'usage).
+- **Le controller passe toujours par le presenter** (R16, R82) : jamais une entité envoyée telle quelle.
+- **Un controller ne contient aucune règle métier ni validation** (R14). Un cas d'usage ne connaît ni
   `request` ni `reply`.
-- **Les succès sont envoyés par les controllers** (R37, vérifié par ESLint), avec `sendData` /
-  `sendPage` de `shared/http/responses.ts` : `{ "code", "data", "meta"? }` (R36). Rien à renvoyer →
-  `sendData(reply, null)`, 200, jamais 204 (R29).
-- **Une erreur vient toujours d'un service** (R38, vérifié par ESLint) : seuls les `*.service.ts` importent
-  les classes de `shared/http/errors.ts`, avec un `errCode` précis du tableau R31
-  (`new NotFoundError('COMPANY_NOT_FOUND', ...)`). Un nouveau cas d'erreur = une ligne dans R31 **et** le
-  type union de la classe. Le handler central (`shared/http/error-handler.ts`) la traduit en HTTP ; il ne
-  crée lui-même que `ROUTE_NOT_FOUND`, `BAD_REQUEST`, `REQUEST_ERROR` et `INTERNAL_ERROR`.
+- **Les succès sont envoyés par les controllers** (R37) avec `sendData` / `sendPage` :
+  `{ "code", "data", "meta"? }` (R36). Rien à renvoyer → `sendData(reply, null)`, 200, jamais 204 (R29).
+- **Une erreur vient toujours du domaine ou d'un cas d'usage** (R38) : seuls `domain/` et `application/`
+  importent les classes de `shared/domain/errors.ts` ou les fabriques `*.errors.ts`. Une erreur porte un
+  **`kind`**, jamais un statut HTTP ; `httpStatusOf` (`shared/interface/http/error-handler.ts`) le traduit.
+  Un nouveau cas = une ligne dans R31 **et** le type union de la classe. Le handler ne crée lui-même que
+  `ROUTE_NOT_FOUND`, `BAD_REQUEST`, `REQUEST_ERROR` et `INTERNAL_ERROR`.
 - **Format d'erreur unique** : `{ "code", "message", "fields"?, "errCode" }`, à plat (R30). `fields` est un
   objet « champ → message » (R32).
-- **Pas d'erreur de la base vers le client** (R39) : un refus prévisible (doublon `P2002`, via
-  `shared/db/errors.ts`) est attrapé dans le repository, qui renvoie une valeur (`DUPLICATE_NAME`…) ; le
-  service lance alors l'erreur métier. Le reste devient un 500 sans détail.
+- **Pas d'erreur de la base vers le client** (R39) : l'adaptateur Prisma attrape le doublon prévu (`P2002`,
+  `isUniqueViolation`) et renvoie une valeur (`DUPLICATE_NAME`…) déclarée dans le port ; le cas d'usage
+  lance l'erreur métier. Le reste devient un 500 sans détail.
 - **Format de liste unique** : `?page=&limit=` → `{ "code": 200, "data": [...], "meta": { "page", "limit",
-"total" } }` (helpers dans `shared/http/pagination.ts` et `responses.ts`).
+"total" } }`. `paginated()` dans `shared/application/`, `toSkipTake()` dans `shared/infrastructure/db/`.
 - **Toutes les routes sont sous `/api/v1`**.
-- **Authentification** (R140) : dans `app.ts`, toute route enregistrée dans le bloc `protectedApi` exige un
-  access token (hook `authenticate` de `modules/identity/identity.hooks.ts`, qui fait décider
-  `identityService.checkAccessToken`). Seuls `/health` et `/auth/*` sont publics.
-- **Événements** (R170-R173) : un service publie un événement du catalogue `shared/events/events.ts`
-  (`publish('user.registered', …)`) **après** une action réussie, sans secret dans le payload. Un autre
-  module réagit avec `subscribe`, en arrière-plan : la réponse n'attend pas, une erreur va dans les logs.
-  **Aucun module n'importe `notifications`** (vérifié par ESLint) : seul `app.ts` le branche.
+- **Authentification** (R140) : dans `app.ts`, toute route du bloc `protectedApi` exige un access token
+  (hook `identity.authenticate`, qui fait décider le cas d'usage `checkAccessToken`). Seuls `/health` et
+  `/auth/*` sont publics.
+- **Événements** (R170-R173) : un cas d'usage publie par `deps.events.publish(...)` **après** une action
+  réussie, sans secret dans le payload. `notifications` réagit avec ses écouteurs
+  (`interface/events/`), en arrière-plan. **Aucun module n'importe `notifications`** : seul `app.ts` le branche.
 - **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentUserId(request)`,
-  le passe au service, et **chaque requête du repository filtre sur `userId`**. La donnée d'un autre
+  le passe au cas d'usage, et **chaque requête de l'adaptateur filtre sur `userId`**. La donnée d'un autre
   utilisateur donne 404, jamais 403.
-- **Validation** (R38) : schémas Zod dans `*.schemas.ts`. Le controller passe `request.params`,
-  `request.query`, `request.body` **bruts** au service, qui les reçoit en `unknown` et les vérifie en
-  premier avec `parseInput(schema, data)` (`shared/validation/parse-input.ts`).
+- **Validation** (R38) : le controller passe `request.params`, `request.query`, `request.body` **bruts** au
+  cas d'usage, qui les reçoit en `unknown` et les vérifie en premier avec `parseInput(schema, data)`.
 
 ### Ajouter un module (recette)
 
 1. Écrire les règles dans `SPEC.md` et les faire valider.
 2. Ajouter le modèle dans `prisma/schema.prisma`, **avec `userId` et la relation vers `User`**, puis
    `pnpm db:migrate`.
-3. Copier `src/modules/companies/` et renommer (`offers.routes.ts`, etc.).
-4. Adapter dans cet ordre : `schemas` → `repository` → `service` → `presenter` → `controller` → `routes`.
-   Garder le `userId` à chaque étape, comme `companies`. Le service valide avec `parseInput`, lance les
-   erreurs avec de nouveaux `errCode` (à ajouter dans R31 et dans `errors.ts`) ; le controller répond avec
-   `sendData` / `sendPage`.
-5. Enregistrer les routes dans `src/app.ts`, **dans le bloc protégé** :
-   `protectedApi.register(offersRoutes, { prefix: '/offers' })`.
-6. Ajouter la nouvelle table dans `resetDatabase()` (`test/helpers.ts`), avant `user` (clé étrangère).
-7. Écrire les tests (un ou plusieurs par règle, avec `registerUser(app)` pour avoir un jeton, et des tests
-   d'isolation entre deux utilisateurs), mettre à jour le README du module, `docs/explications/` et ce fichier.
+3. Copier `src/modules/companies/` et renommer. Adapter **de l'intérieur vers l'extérieur** :
+   1. `domain/` : entité `Readonly`, objets valeur brandés, fonctions pures (`createX`, `updateX`…),
+      `x.errors.ts` (nouveaux `errCode` dans R31 **et** dans `shared/domain/errors.ts`) ;
+   2. `application/` : le port `x.repository.ts`, `x.deps.ts`, `x.schemas.ts` (avec les objets valeur),
+      un fichier par cas d'usage dans `use-cases/` (`makeX(deps)`, `parseInput` en premier) ;
+   3. `infrastructure/prisma-x.repository.ts` (`satisfies` le port, filtre `userId` partout, `P2002` → valeur) ;
+   4. `interface/http/` : response-schemas, presenter, controller (`makeXController(useCases)`), routes ;
+   5. `x.module.ts` : la composition.
+4. Dans `src/app.ts` : construire le module, puis `protectedApi.register(x.routes, { prefix: '/x' })`
+   **dans le bloc protégé**. Besoin d'un autre module ? Un port dans le nouveau module, branché ici.
+5. Ajouter la nouvelle table dans `resetDatabase()` (`test/helpers.ts`), avant `user` (clé étrangère).
+6. Tests : un faux dépôt en mémoire dans `test/fakes/`, des tests unitaires du domaine et des cas d'usage
+   (R188), et des tests d'intégration HTTP (un par règle, `registerUser(app)` pour un jeton, isolation entre
+   deux utilisateurs). Puis le README du module, `docs/explications/` et ce fichier.
 
 ## Conventions de code
 
-- Fichiers en `kebab-case`, préfixés par le module : `companies.service.ts`.
+- Fichiers en `kebab-case`. Dans un module : `companies.module.ts`, `company.ts` (entité),
+  `company.repository.ts` (port), `prisma-company.repository.ts` (adaptateur), `create-company.ts` (cas
+  d'usage), `companies.controller.ts`…
 - **Imports relatifs avec l'extension `.js`** même si le fichier est un `.ts` (obligatoire en modules ES
-  avec Node) : `import { x } from './companies.service.js'`.
+  avec Node) : `import { x } from './company.js'`.
 - `import type { ... }` pour ce qui n'est qu'un type.
-- Les couches sont des **fonctions exportées**, importées en bloc :
-  `import * as companiesService from './companies.service.js'`. Pas de classes, pas d'injection de dépendances.
-- Types d'entrée et de sortie : toujours `z.infer<typeof schema>`, jamais réécrits à la main.
+- **Factories** : `makeCreateCompany(deps)` renvoie `createCompany` ; `makeCompaniesUseCases(deps)` les
+  regroupe ; le type se déduit avec `ReturnType<typeof makeX>`. Pas de classes (sauf erreurs), pas de
+  conteneur d'injection. Une factory qui n'utilise qu'une partie des ports l'écrit `Pick<XDeps, 'a' | 'b'>`.
+- Types d'entrée : `z.infer<typeof schema>`, jamais réécrits à la main. Lecture d'une ligne en base →
+  entité : les textes reçoivent leur marque par `as` dans l'adaptateur (`toCompany`).
 - Base : tables et colonnes en `snake_case` (`@map`), modèles et champs Prisma en `camelCase`.
 - Commentaires : ils expliquent le **pourquoi** et citent la règle du SPEC quand il y en a une.
-- Commits : en anglais, style `feat(api): ...`, `test: ...`, `docs: ...`, `chore: ...`.
+- Commits : en anglais, style `feat(api): ...`, `test: ...`, `docs: ...`, `chore: ...`, `refactor: ...`.
 
 ## Pièges connus
 
 - **Recherche sans tenir compte de la casse** (`mode: 'insensitive'`) : Prisma envoie un `ILIKE`, où `%` et
-  `_` sont des jokers. Toujours passer le texte de l'utilisateur par `escapeLike()` (`shared/db/like.ts`).
-- **Nom d'entreprise unique par utilisateur** (R66, R153) : vérifié dans le service, plus un index unique sur
+  `_` sont des jokers. Toujours passer le texte de l'utilisateur par `escapeLike()` (`shared/infrastructure/db/like.ts`).
+- **Nom d'entreprise unique par utilisateur** (R66, R153) : vérifié dans le cas d'usage, plus un index unique sur
   `(user_id, lower(name))` ajouté **à la main** dans la migration `identity` (Prisma ne sait pas le décrire).
   Ne pas le supprimer.
 - **`JWT_SECRET`** est obligatoire (32 caractères min.) : sans lui, l'API, le seed et `prisma` refusent de
@@ -261,6 +273,13 @@ apps/api/
   (`app.close()`) la désabonne.
 - **Les routes protégées refusent avant de lire le corps** (hook `onRequest`) : un test de JSON mal formé
   ou de validation doit envoyer un jeton, ou viser une route publique.
+- **Dates et id** : c'est le domaine qui les fixe (R183), l'adaptateur les envoie à Prisma. Les
+  `@default(...)` / `@updatedAt` du schéma ne sont qu'un filet de sécurité ; Prisma garde bien la valeur
+  donnée (test R183 dans `companies.test.ts`). Ne pas ajouter `new Date()` dans un cas d'usage : passer
+  par `deps.clock.now()`.
+- **ESLint lit la liste des modules dans le dossier `modules/`** (`readdirSync`) : un nouveau dossier est
+  protégé tout de suite. La config est un `.mjs` : utiliser `import.meta.dirname`, pas `new URL` (non
+  déclaré dans les globals de l'outil).
 - **Prisma 7** : ne lit plus `.env` tout seul (voir `prisma.config.ts`), ne régénère plus le client après
   `migrate dev` (le script `db:migrate` le fait), et a besoin d'un adaptateur (`@prisma/adapter-pg`).
 - **`prisma init`** crée des dossiers parasites (`.agents`, `.windsurf`, `skills-lock.json`…). Ne pas le relancer.
@@ -271,7 +290,7 @@ apps/api/
 - Dans `.claude/`, seul `settings.json` est dans git (préparation des sessions cloud). `settings.local.json`,
   `skills/` et `agents/` restent sur la machine locale.
 
-## État actuel (mis à jour le 2026-11-18)
+## État actuel (mis à jour le 2026-11-25)
 
 **Fait**
 
@@ -289,7 +308,14 @@ apps/api/
   `EventEmitter`, module `notifications` (bienvenue, nouvelle connexion, profil modifié), nodemailer +
   Mailpit en dev. La réponse n'attend pas le mail ; un échec est seulement loggé. Branche
   `feat/events-mail`.
-- 131 tests, tous verts (119 API + 12 console web). `pnpm lint` propre. Testé pour de vrai avec `curl` et Mailpit.
+- **Clean architecture** (2026-11-25, consigne du cours, SPEC sections 3 et 14) : toute l'API passée en
+  domain / application / infrastructure / interface + `*.module.ts`, entités riches et immuables, objets
+  valeur brandés, ports `Clock` / `IdGenerator`, erreurs sans HTTP (`kind`), `health` devenu un module, le
+  mailer rangé dans `notifications`. Règles R12, R13, R17 vérifiées par ESLint. **Aucun changement de
+  comportement de l'API** (R189 : les tests HTTP passent sans modification, vérifié aussi avec `curl` et
+  Mailpit). Branche `refactor/clean-architecture`.
+- 178 tests, tous verts (166 API, dont 64 qui tournent sans base, + 12 console web). `pnpm lint` et
+  `pnpm typecheck` propres.
 - Seed : compte `demo@example.com` / `demo-password`, propriétaire de 8 entreprises fictives.
 - `apps/web` (2026-11-18, SPEC section 10) : **console de test de l'API**, pas le vrai front. Une page sans
   design (styles du navigateur) : santé, compte, entreprises, lien Mailpit, dernière réponse brute.

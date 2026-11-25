@@ -17,4 +17,4 @@
 **À retenir** : le statut ne se modifie jamais par un simple `PATCH`. Il passe par la machine à états
 décrite dans `docs/domain.md`, et chaque changement écrit une ligne dans `StatusHistory`.
 
-**Dépendances** : les services de `companies` et `offers`.
+**Dépendances** : `companies` et `offers`, par des ports déclarés ici et branchés dans `app.ts` (R13).

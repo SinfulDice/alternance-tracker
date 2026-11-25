@@ -18,16 +18,17 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 1. **CRUD des autres modules**, en copiant `companies` : `offers`, puis `applications`, `interviews`,
    `reminders`, `documents`. Ajouter `Contact` dans `companies`.
 2. **Relations entre modules** : une offre appartient à une entreprise, une candidature vise une
-   entreprise. Un module appelle le _service_ de l'autre, jamais son repository.
+   entreprise. Un module ne connaît jamais l'autre (R13) : il déclare un _port_
+   (« trouver une entreprise »), et `app.ts` le branche sur les cas d'usage de `companies`.
 3. **Machine à états** sur le statut des candidatures, avec l'historique (`StatusHistory`).
    Voir `docs/domain.md`.
 4. ~~Authentification et multi-utilisateurs~~ : faite (voir « Fait »). Chaque nouveau module ajoute un
-   `userId` à sa table et filtre dessus dans son repository, comme `companies`.
+   `userId` à sa table et filtre dessus dans son adaptateur Prisma, comme `companies`.
 5. **Statistiques** (`insights`), en lecture seule.
 
 ## À venir : l'automatisation
 
-6. ~~**Bus d'événements interne** (`shared/events`)~~ : fait le 2026-11-18, avec les premiers mails
+6. ~~**Bus d'événements interne** (`shared/infrastructure/events`)~~ : fait le 2026-11-18, avec les premiers mails
    (module `notifications` : bienvenue, nouvelle connexion, profil modifié). Reste à publier
    `application.status_changed` quand le module `applications` existera.
 7. **Relances automatiques** par tâches planifiées (`src/jobs`).
@@ -44,10 +45,10 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 
 ## Pourquoi l'architecture actuelle tient la route
 
-| Évolution                 | Ce qui est déjà prêt                                                        |
-| ------------------------- | --------------------------------------------------------------------------- |
-| Machine à états           | Les règles métier sont dans les services, pas dans les controllers          |
-| Tâches planifiées         | Une tâche appellera un service, comme le fait un controller                 |
-| Import par extension, LLM | Ce sera une nouvelle « entrée » qui appelle le service `offers`             |
-| Multi-utilisateurs        | Seuls les repositories touchent la base : le filtre `userId` s'ajoute là    |
-| Front, PWA                | L'API est versionnée (`/api/v1`) avec un format d'erreur et de liste unique |
+| Évolution                 | Ce qui est déjà prêt                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Machine à états           | Les règles métier sont dans le domaine (entités riches), testées sans base                                                    |
+| Tâches planifiées         | Une tâche appellera un cas d'usage, comme le fait un controller                                                               |
+| Import par extension, LLM | Ce sera une nouvelle « entrée » (`interface/`) qui appelle les cas d'usage `offers` ; le LLM sera un port avec son adaptateur |
+| Multi-utilisateurs        | Seuls les adaptateurs Prisma touchent la base : le filtre `userId` est là                                                     |
+| Front, PWA                | L'API est versionnée (`/api/v1`) avec un format d'erreur et de liste unique                                                   |

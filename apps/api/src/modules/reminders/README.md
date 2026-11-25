@@ -14,4 +14,4 @@
 **Plus tard** : création automatique des relances par une tâche planifiée (`src/jobs/`) qui réagit aux
 événements des candidatures (`src/shared/events/`), par exemple « envoyée depuis 10 jours sans réponse ».
 
-**Dépendances** : le service de `applications`.
+**Dépendances** : `applications`, par un port déclaré ici et branché dans `app.ts` (R13).
