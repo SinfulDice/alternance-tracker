@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -83,21 +83,25 @@ jamais renvoyée au client**.
 - **R30** `[test]` Toute erreur renvoyée par l'API a la forme `{ "code", "message", "fields"?, "errCode" }` (à plat, sans enveloppe) : `code` répète le statut HTTP (nombre), `message` est une phrase en anglais pour les humains, `errCode` un code stable en majuscules pour les programmes, `fields` n'existe que pour une erreur de validation (R32).
 - **R31** `[test]` Les `errCode` sont **précis** (un par cas). Liste complète :
 
-  | `errCode`               | HTTP | Quand                                                           |
-  | ----------------------- | ---- | --------------------------------------------------------------- |
-  | `VALIDATION_ERROR`      | 400  | données envoyées invalides (corps, paramètres d'URL, query)     |
-  | `BAD_REQUEST`           | 400  | requête illisible avant notre code (JSON mal formé…), R35       |
-  | `INVALID_CREDENTIALS`   | 401  | login : email inconnu ou mauvais mot de passe (R124)            |
-  | `INVALID_ACCESS_TOKEN`  | 401  | access token absent, mal formé, faux ou expiré (R141)           |
-  | `INVALID_REFRESH_TOKEN` | 401  | cookie de refresh absent, inconnu ou expiré (R132)              |
-  | `ACCOUNT_NOT_FOUND`     | 401  | jeton valide mais le compte n'existe plus                       |
-  | `COMPANY_NOT_FOUND`     | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)    |
-  | `ROUTE_NOT_FOUND`       | 404  | URL inconnue (R34)                                              |
-  | `EMAIL_ALREADY_USED`    | 409  | inscription avec un email déjà pris (R122)                      |
-  | `COMPANY_NAME_TAKEN`    | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)            |
-  | `REQUEST_ERROR`         | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35 |
-  | `INTERNAL_ERROR`        | 500  | bug ou panne imprévue (R33)                                     |
-  | `DATABASE_UNAVAILABLE`  | 503  | la base ne répond pas (R51)                                     |
+  | `errCode`                | HTTP | Quand                                                           |
+  | ------------------------ | ---- | --------------------------------------------------------------- |
+  | `VALIDATION_ERROR`       | 400  | données envoyées invalides (corps, paramètres d'URL, query)     |
+  | `BAD_REQUEST`            | 400  | requête illisible avant notre code (JSON mal formé…), R35       |
+  | `INVALID_CREDENTIALS`    | 401  | login : email inconnu ou mauvais mot de passe (R124)            |
+  | `INVALID_ACCESS_TOKEN`   | 401  | access token absent, mal formé, faux ou expiré (R141)           |
+  | `INVALID_REFRESH_TOKEN`  | 401  | cookie de refresh absent, inconnu ou expiré (R132)              |
+  | `ACCOUNT_NOT_FOUND`      | 401  | jeton valide mais le compte n'existe plus                       |
+  | `PERMISSION_DENIED`      | 403  | le rôle n'a pas la permission demandée (R308)                   |
+  | `ACCOUNT_SUSPENDED`      | 403  | compte suspendu (R306, R307)                                    |
+  | `COMPANY_NOT_FOUND`      | 404  | entreprise inexistante ou d'un autre utilisateur (R71, R152)    |
+  | `ROUTE_NOT_FOUND`        | 404  | URL inconnue (R34)                                              |
+  | `USER_NOT_FOUND`         | 404  | `PATCH /admin/users/:id` d'un compte inconnu (R312)             |
+  | `EMAIL_ALREADY_USED`     | 409  | inscription avec un email déjà pris (R122)                      |
+  | `COMPANY_NAME_TAKEN`     | 409  | nom d'entreprise déjà pris par cet utilisateur (R66)            |
+  | `CANNOT_CHANGE_OWN_ROLE` | 409  | un admin change son propre rôle (R313)                          |
+  | `REQUEST_ERROR`          | 4xx  | autre refus de Fastify avant notre code (corps trop gros…), R35 |
+  | `INTERNAL_ERROR`         | 500  | bug ou panne imprévue (R33)                                     |
+  | `DATABASE_UNAVAILABLE`   | 503  | la base ne répond pas (R51)                                     |
 
   Un nouveau cas d'erreur = une nouvelle ligne ici, avant le code.
 
@@ -108,6 +112,7 @@ jamais renvoyée au client**.
   | ------------------------------------- | ---- |
   | validation (`ValidationError`)        | 400  |
   | non authentifié (`UnauthorizedError`) | 401  |
+  | interdit (`ForbiddenError`)           | 403  |
   | introuvable (`NotFoundError`)         | 404  |
   | conflit (`ConflictError`)             | 409  |
   | indisponible (`UnavailableError`)     | 503  |
@@ -322,3 +327,87 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 
 - **R188** `[test]` Chaque cas d'usage a au moins un test **unitaire sans base de données** : il reçoit des adaptateurs **en mémoire** (faux repository, fausse horloge, faux générateur d'ids, faux hasher…) rangés dans `test/fakes/`. Les noms de ces tests citent la règle métier vérifiée (ex. `R66`) et `R188`.
 - **R189** `[test]` Les tests HTTP existants (R15–R179) passent **sans changer ce qu'ils vérifient** : c'est la preuve que le passage en clean architecture n'a pas changé le comportement de l'API. Seuls leurs imports et les tests des règles d'architecture (`[lint]`) sont adaptés.
+
+## 16. Rôles et permissions par bits _(consigne du cours, validée le 2026-11-25)_
+
+### Principe
+
+Les droits d'un utilisateur tiennent dans **un seul nombre entier**, la colonne `permissions` de la table
+`users`. Chaque **bit** de ce nombre est une permission : le bit vaut 1 si l'utilisateur a le droit, 0 sinon.
+Un **rôle** est juste un nom donné à une combinaison de bits toute prête. Exemple : `user` = 1 + 2 + 4 = 7
+(binaire `0000111`).
+
+```
+bit:          6       5       4       3       2       1       0
+permission:  SHARED  STATS   USERS   USERS   DOCS    DATA    DATA
+             _READ   _GLOBAL _MANAGE _READ   _UPLOAD _WRITE  _READ
+user (7):     0       0       0       0       1       1       1
+admin (127):  1       1       1       1       1       1       1
+```
+
+### Permissions et rôles
+
+- **R300** `[test]` Les permissions, définies **une seule fois** dans `shared/domain/permissions.ts` :
+
+  | Bit | Nom                | Valeur | Permet                                                         |
+  | --- | ------------------ | ------ | -------------------------------------------------------------- |
+  | 0   | `DATA_READ`        | 1      | lire ses propres données                                       |
+  | 1   | `DATA_WRITE`       | 2      | créer, modifier, supprimer ses données ; modifier son profil   |
+  | 2   | `DOCUMENTS_UPLOAD` | 4      | envoyer des fichiers (réservé : module `documents`, plus tard) |
+  | 3   | `USERS_READ`       | 8      | voir la liste des comptes                                      |
+  | 4   | `USERS_MANAGE`     | 16     | changer le rôle d'un compte                                    |
+  | 5   | `STATS_GLOBAL`     | 32     | statistiques de toute l'app (réservé : plus tard)              |
+  | 6   | `SHARED_READ`      | 64     | lire les données partagées par un autre (réservé : plus tard)  |
+
+  Un bit réservé existe déjà (son numéro ne changera plus) mais aucune route ne le vérifie encore.
+  **Un bit ne change jamais de numéro** : les nombres déjà en base deviendraient faux.
+
+- **R301** `[test]` Les rôles, dans `modules/identity/domain/role.ts` :
+
+  | Rôle        | Permissions                                   | Valeur | Attribuable     |
+  | ----------- | --------------------------------------------- | ------ | --------------- |
+  | `suspended` | aucune                                        | 0      | oui             |
+  | `demo`      | `DATA_READ`                                   | 1      | oui             |
+  | `user`      | `DATA_READ`, `DATA_WRITE`, `DOCUMENTS_UPLOAD` | 7      | oui             |
+  | `coach`     | `SHARED_READ`                                 | 64     | non (plus tard) |
+  | `admin`     | toutes                                        | 127    | oui             |
+
+- **R302** `[test]` Les opérations sur les bits sont des fonctions pures du domaine : `hasPermission(permissions, p)` (`(permissions & p) === p`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(permissions)` (la liste des noms), `roleOf(permissions)` (le nom du rôle dont la valeur est exactement celle-là, sinon `custom`).
+- **R303** `[test]` En base, `users.permissions` est un entier (`INT NOT NULL DEFAULT 7`). La migration donne le rôle `user` aux comptes existants.
+- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (7). Envoyer `role` ou `permissions` à l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
+
+### Vérification
+
+- **R305** `[test]` Les permissions sont **relues en base à chaque requête protégée** (pas mises dans le JWT, qui ne contient toujours que `sub`, R130) : un changement de rôle s'applique tout de suite. Le cas d'usage `checkAccessToken` vérifie le jeton, charge le compte et renvoie l'**acteur** (`{ userId, permissions }`), que le hook range sur la requête.
+- **R306** `[test]` Compte disparu → 401 `ACCOUNT_NOT_FOUND` sur **toute** route protégée (avant : seulement `/me`). Compte `suspended` (0) → 403 `ACCOUNT_SUSPENDED` sur toute route protégée.
+- **R307** `[test]` `POST /auth/login` et `POST /auth/refresh` d'un compte suspendu → 403 `ACCOUNT_SUSPENDED`. Pour le login, seulement **après** un mot de passe correct (sinon 401 `INVALID_CREDENTIALS` comme d'habitude, R124 : on ne révèle rien sans le mot de passe). Aucune session n'est créée ; au refresh, la session est supprimée.
+- **R308** `[test]` C'est **le cas d'usage** qui exige une permission (R38) : il reçoit l'acteur et appelle `requirePermission(actor, p)`, qui lance une `ForbiddenError` (nouvelle sorte `forbidden` → 403, `errCode` `PERMISSION_DENIED`). Le controller ne décide rien.
+- **R309** `[test]` Permissions demandées :
+
+  | Route                                  | Permission                      |
+  | -------------------------------------- | ------------------------------- |
+  | `GET /me`                              | aucune (connecté, pas suspendu) |
+  | `PATCH /me`                            | `DATA_WRITE`                    |
+  | `GET /companies`, `GET /companies/:id` | `DATA_READ`                     |
+  | `POST`, `PATCH`, `DELETE /companies…`  | `DATA_WRITE`                    |
+  | `GET /admin/users`                     | `USERS_READ`                    |
+  | `PATCH /admin/users/:id`               | `USERS_MANAGE`                  |
+
+  La permission est vérifiée **avant** les données (le corps n'est pas validé, rien n'est lu en base) : un compte `demo` qui envoie un corps invalide reçoit 403, pas 400. La donnée d'un autre utilisateur reste un 404 (R152) : la permission dit ce qu'on peut faire, pas à qui c'est.
+
+### Réponses
+
+- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["DATA_READ", "DATA_WRITE", "DOCUMENTS_UPLOAD"]`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
+
+### Administration (module `identity`)
+
+- **R311** `[test]` `GET /admin/users` : liste paginée (R40–R43) de tous les comptes, triée par email ; filtre `?role=` (un rôle de R301). Format R310.
+- **R312** `[test]` `PATCH /admin/users/:id` avec `{ "role" }` (un rôle **attribuable** de R301 ; `coach`, `custom` ou autre → 400) → 200 avec le compte à jour (`updatedAt` change). Compte inconnu → 404 `USER_NOT_FOUND`.
+- **R313** `[test]` **⚠ CHOIX** Un admin ne peut pas changer **son propre** rôle → 409 `CANNOT_CHANGE_OWN_ROLE` (sinon il pourrait se retirer ses droits et ne plus avoir aucun admin).
+- **R314** `[test]` **⚠ CHOIX** Passer un compte à `suspended` supprime toutes ses sessions (refresh tokens) : il est déconnecté partout. Ses access tokens sont refusés tout de suite (R305, R306).
+- **R315** `[test]` **⚠ CHOIX** Changer un rôle ne publie aucun événement et n'envoie aucun mail.
+
+### Seed et configuration
+
+- **R316** `[manuel]` Le compte de démo `demo@example.com` devient `demo` : **lecture seule**. Ce qu'il voit ne peut plus être cassé (ni par la console web, ni par une démonstration).
+- **R317** `[manuel]` Deux variables facultatives, lues **seulement par le seed** : `ADMIN_EMAIL` et `ADMIN_PASSWORD` (8 caractères minimum). Si elles sont présentes, le seed crée ce compte en `admin` (ou passe en `admin` un compte existant, sans changer son mot de passe). Absentes : pas d'admin. `apps/api/.env.example` donne des valeurs de développement (`admin@example.com` / `admin-password`).
