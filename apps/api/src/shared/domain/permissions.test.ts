@@ -81,7 +81,11 @@ describe('operations on a mask', () => {
       error = caught;
     }
     expect(error).toBeInstanceOf(ForbiddenError);
-    expect(error).toMatchObject({ kind: 'forbidden', errCode: 'PERMISSION_DENIED' });
+    expect(error).toMatchObject({
+      kind: 'forbidden',
+      code: 'PERMISSION_DENIED',
+      details: { permission: 'COMPANY_WRITE' }, // SPEC R27
+    });
     expect((error as Error).message).toContain('COMPANY_WRITE');
   });
 });

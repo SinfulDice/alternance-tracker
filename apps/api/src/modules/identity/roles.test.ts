@@ -47,11 +47,11 @@ async function account(permissions: bigint = ROLE.user, email?: string): Promise
 
 function expectError(
   response: { statusCode: number; json: () => any },
-  code: number,
-  errCode: string,
+  status: number,
+  code: string,
 ) {
-  expect(response.statusCode).toBe(code);
-  expect(response.json()).toMatchObject({ code, errCode });
+  expect(response.statusCode).toBe(status);
+  expect(response.json()).toMatchObject({ code });
 }
 
 describe('accounts and permission bits', () => {
@@ -173,14 +173,14 @@ describe('checking the permissions', () => {
     expect(await prisma.company.count()).toBe(1);
   });
 
-  it('R308: the 403 has the standard error format', async () => {
+  it('R308 R27: the 403 has the standard error format, with the missing permission in details', async () => {
     const demo = await account(ROLE.demo);
     const response = await request(demo, 'POST', '/companies', { name: 'Acme' });
 
     expect(response.json()).toEqual({
-      code: 403,
+      code: 'PERMISSION_DENIED',
       message: expect.stringContaining('COMPANY_WRITE'),
-      errCode: 'PERMISSION_DENIED',
+      details: { permission: 'COMPANY_WRITE' },
     });
   });
 
@@ -206,7 +206,7 @@ describe('administration', () => {
 
     const all = await request(admin, 'GET', '/admin/users?limit=2');
     expect(all.statusCode).toBe(200);
-    expect(all.json().meta).toEqual({ page: 1, limit: 2, total: 3 });
+    expect(all.json().meta).toMatchObject({ page: 1, limit: 2, total: 3 });
     expect(all.json().data.map((u: { email: string }) => u.email)).toEqual([
       'admin@example.com',
       'ana@example.com',

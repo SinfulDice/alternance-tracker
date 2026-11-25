@@ -23,10 +23,13 @@ export function parseInput<T>(schema: ZodType<T>, data: unknown): T {
 const GENERIC_MESSAGE = 'Invalid request data';
 
 /**
- * SPEC R32: turns Zod's list of problems into `{ field: message }`.
+ * SPEC R32: turns Zod's list of problems into `{ field: [codes] }`, as in the
+ * course (`{ availabilities: ['duplicate_entry'] }`).
+ * - the codes are Zod's own (`too_small`, `invalid_format`...): stable, and
+ *   the front decides how to say them to a human;
+ * - an unknown field gets `unknown_field`;
  * - a nested field is written with dots: `address.city`;
- * - an unknown field appears under its own name with `Unknown field`;
- * - only the first message of a field is kept;
+ * - each code appears once per field;
  * - a problem about no field in particular (e.g. `{}` on a PATCH) becomes
  *   the message, and `fields` is left out when it would be empty.
  */
@@ -37,18 +40,19 @@ export function describeIssues(issues: readonly core.$ZodIssue[]): {
   const fields: ErrorFields = {};
   const generalMessages: string[] = [];
 
-  const addField = (name: string, message: string) => {
-    fields[name] ??= message; // `??=`: only set it if there is no message yet
+  const addField = (name: string, code: string) => {
+    fields[name] ??= []; // `??=`: create the list the first time only
+    if (!fields[name].includes(code)) fields[name].push(code);
   };
 
   for (const issue of issues) {
     const path = issue.path.map(String).join('.');
     if (issue.code === 'unrecognized_keys') {
       for (const key of issue.keys) {
-        addField(path ? `${path}.${key}` : key, 'Unknown field');
+        addField(path ? `${path}.${key}` : key, 'unknown_field');
       }
     } else if (path) {
-      addField(path, issue.message);
+      addField(path, issue.code);
     } else {
       generalMessages.push(issue.message);
     }

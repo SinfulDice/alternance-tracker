@@ -1,13 +1,17 @@
 import type { ReactNode } from 'react';
-import { type ApiCall, errCodeOf, type HttpMethod } from './api/client';
+import { type ApiCall, errorCodeOf, type HttpMethod } from './api/client';
 
 /** What every section receives: sends a request, shows its answer, and returns it. */
 export type Run = (method: HttpMethod, path: string, body?: unknown) => Promise<ApiCall>;
 
-/** The message of `fields[name]` in an error body (SPEC R32, R106), if any. */
+/**
+ * The codes of `fields[name]` in an error body (SPEC R32, R106), e.g.
+ * "too_small", or several joined by commas. Shown as they are: the console
+ * does not translate them (the real front will).
+ */
 export function fieldError(call: ApiCall | null, name: string): string | undefined {
-  const fields = (call?.body as { fields?: Record<string, string> } | null)?.fields;
-  return fields?.[name];
+  const fields = (call?.body as { fields?: Record<string, string[]> } | null)?.fields;
+  return fields?.[name]?.join(', ');
 }
 
 /** A labelled input, with the API's message for this field under it (R106). */
@@ -32,12 +36,12 @@ export function Field({
 /** "COMPANY_NAME_TAKEN : A company named … already exists", next to the form (R106). */
 export function ErrorLine({ call }: { call: ApiCall | null }) {
   if (!call) return null;
-  const errCode = errCodeOf(call);
-  if (!errCode) return null;
+  const code = errorCodeOf(call);
+  if (!code) return null;
   const message = (call.body as { message?: string }).message;
   return (
     <p role="alert">
-      <strong>{errCode}</strong> : {message}
+      <strong>{code}</strong> : {message}
     </p>
   );
 }
@@ -47,7 +51,7 @@ export function ok(call: ApiCall): boolean {
   return call.status >= 200 && call.status < 300;
 }
 
-/** The `data` of a success body (SPEC R36). */
+/** The `data` of a success body `{ data, meta }` (SPEC R36). */
 export function dataOf<T>(call: ApiCall): T {
   return (call.body as { data: T }).data;
 }

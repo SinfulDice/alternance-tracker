@@ -53,7 +53,7 @@ export function makeIdentityController(
       await useCases.logout(request.cookies[REFRESH_COOKIE]);
       // To delete a cookie, the browser needs the same path as when it was set.
       reply.clearCookie(REFRESH_COOKIE, { path: cookieOptions.path });
-      return sendData(reply, null); // SPEC R29, R133
+      return sendData(reply, null); // SPEC R29, R133: { data: null, meta }
     },
 
     async getMe(request: FastifyRequest, reply: FastifyReply) {

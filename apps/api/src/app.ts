@@ -8,6 +8,7 @@ import {
   registerNotifications,
 } from './modules/notifications/notifications.module.js';
 import { config } from './shared/infrastructure/config/env.js';
+import { newRequestId } from './shared/infrastructure/request-id.js';
 import { registerAuth } from './shared/interface/http/auth.js';
 import { registerErrorHandling } from './shared/interface/http/error-handler.js';
 
@@ -30,7 +31,13 @@ export type AppOptions = {
  * its use cases and hands back what is needed here (routes, hooks).
  */
 export function buildApp(options: AppOptions = {}): FastifyInstance {
-  const app = Fastify({ logger: loggerOptions(options.logStream) });
+  const app = Fastify({ logger: loggerOptions(options.logStream), genReqId: newRequestId });
+
+  // SPEC R28: every answer, success or error, says which request it was.
+  // A root hook runs before the authentication hook, so even a 401 has it.
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+  });
 
   registerErrorHandling(app);
   registerAuth(app, { secret: config.JWT_SECRET, accessTokenTtl: config.JWT_ACCESS_TTL });

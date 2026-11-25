@@ -66,22 +66,25 @@ async function createCompany(fields: Record<string, unknown> = {}): Promise<Comp
 function expectValidationError(response: { statusCode: number; json: () => any }, field?: string) {
   expect(response.statusCode).toBe(400);
   const body = response.json();
-  expect(body).toMatchObject({ code: 400, errCode: 'VALIDATION_ERROR' });
+  expect(body).toMatchObject({ code: 'VALIDATION_ERROR' });
   expect(typeof body.message).toBe('string');
   if (field !== undefined) {
     expect(Object.keys(body.fields)).toContain(field);
   }
 }
 
-/** SPEC R30, R31: an error with this status and errCode. */
+/** SPEC R30, R31: an error with this status and code, and nothing else in the body. */
 function expectError(
   response: { statusCode: number; json: () => any },
-  code: number,
-  errCode: string,
+  status: number,
+  code: string,
 ) {
-  expect(response.statusCode).toBe(code);
-  expect(response.json()).toEqual({ code, message: expect.any(String), errCode });
+  expect(response.statusCode).toBe(status);
+  expect(response.json()).toEqual({ code, message: expect.any(String) });
 }
+
+/** SPEC R36: the `meta` of every success. */
+const META = { requestId: expect.stringMatching(/^req_/), timestamp: expect.any(String) };
 
 describe('POST /companies', () => {
   it('R70 R60: creates a company and returns 201 with the full company', async () => {
@@ -99,7 +102,7 @@ describe('POST /companies', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    expect(response.json().code).toBe(201); // SPEC R36
+    expect(response.json()).not.toHaveProperty('code'); // SPEC R36: the status is not in the body
     const company = companyResponseSchema.parse(response.json().data); // exact shape, nothing more
     expect(company).toMatchObject({
       name: 'Garonne Digital',
@@ -185,8 +188,12 @@ describe('POST /companies', () => {
     await createCompany({ name: 'Acme' });
     const response = await inject({ method: 'POST', url: BASE, payload: { name: 'aCME' } });
 
-    expectError(response, 409, 'COMPANY_NAME_TAKEN');
-    expect(response.json().message).toBe('A company named "Acme" already exists');
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toEqual({
+      code: 'COMPANY_NAME_TAKEN',
+      message: 'A company named "Acme" already exists',
+      details: { name: 'Acme' }, // SPEC R27: the name in conflict
+    });
   });
 
   it('R66 R39: simultaneous creations of one name give one company and 409s, never a 500', async () => {
@@ -202,7 +209,7 @@ describe('POST /companies', () => {
 
     expect(statuses).toEqual([201, ...Array<number>(count - 1).fill(409)]);
     for (const response of responses.filter((r) => r.statusCode === 409)) {
-      expect(response.json().errCode).toBe('COMPANY_NAME_TAKEN');
+      expect(response.json().code).toBe('COMPANY_NAME_TAKEN');
     }
     expect(await prisma.company.count({ where: { name: 'Race' } })).toBe(1);
   });
@@ -222,7 +229,7 @@ describe('POST /companies', () => {
         payload: { name: 'Acme', ...extra },
       });
       expectValidationError(response, Object.keys(extra)[0]); // SPEC R32: named in `fields`
-      expect(response.json().fields[Object.keys(extra)[0]!]).toBe('Unknown field');
+      expect(response.json().fields[Object.keys(extra)[0]!]).toEqual(['unknown_field']);
     }
   });
 
@@ -267,7 +274,7 @@ describe('GET /companies/:id', () => {
     const response = await inject({ method: 'GET', url: `${BASE}/${created.id}` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ code: 200, data: created });
+    expect(response.json()).toEqual({ data: created, meta: META });
   });
 
   it('R71 R31: returns 404 COMPANY_NOT_FOUND when it does not exist', async () => {
@@ -330,9 +337,8 @@ describe('PATCH /companies/:id', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toEqual({
-      code: 400,
+      code: 'VALIDATION_ERROR',
       message: 'At least one field is required',
-      errCode: 'VALIDATION_ERROR',
     });
   });
 
@@ -369,7 +375,11 @@ describe('PATCH /companies/:id', () => {
       payload: { name: 'ACME' },
     });
 
-    expectError(response, 409, 'COMPANY_NAME_TAKEN');
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: 'COMPANY_NAME_TAKEN',
+      details: { name: 'Acme' },
+    });
   });
 
   it('R66: a company can keep or re-case its own name', async () => {
@@ -398,12 +408,12 @@ describe('PATCH /companies/:id', () => {
 });
 
 describe('DELETE /companies/:id', () => {
-  it('R76 R29: deletes for good and returns 200 { code: 200, data: null }', async () => {
+  it('R76 R29: deletes for good and returns 200 { data: { deleted: true } }', async () => {
     const created = await createCompany();
     const response = await inject({ method: 'DELETE', url: `${BASE}/${created.id}` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ code: 200, data: null });
+    expect(response.json()).toEqual({ data: { deleted: true }, meta: META });
 
     const after = await inject({ method: 'GET', url: `${BASE}/${created.id}` });
     expect(after.statusCode).toBe(404);
@@ -426,14 +436,13 @@ describe('GET /companies', () => {
   const names = (response: { json: () => any }): string[] =>
     response.json().data.map((company: CompanyResponse) => company.name);
 
-  it('R77 R40 R36: returns an empty page { code, data, meta } when there is no company', async () => {
+  it('R77 R40 R36: returns an empty page { data, meta } when there is no company', async () => {
     const response = await inject({ method: 'GET', url: BASE });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      code: 200,
       data: [],
-      meta: { page: 1, limit: 20, total: 0 },
+      meta: { ...META, page: 1, limit: 20, total: 0 },
     });
   });
 
@@ -442,7 +451,7 @@ describe('GET /companies', () => {
     const response = await inject({ method: 'GET', url: BASE });
 
     expect(response.json().data).toHaveLength(20);
-    expect(response.json().meta).toEqual({ page: 1, limit: 20, total: 21 });
+    expect(response.json().meta).toMatchObject({ page: 1, limit: 20, total: 21 });
   });
 
   it('R40: page and limit select the right slice', async () => {
@@ -450,7 +459,7 @@ describe('GET /companies', () => {
     const response = await inject({ method: 'GET', url: `${BASE}?page=2&limit=2` });
 
     expect(names(response)).toEqual(['Company 03', 'Company 04']);
-    expect(response.json().meta).toEqual({ page: 2, limit: 2, total: 5 });
+    expect(response.json().meta).toMatchObject({ page: 2, limit: 2, total: 5 });
   });
 
   it('R41: accepts limit=100', async () => {
@@ -480,7 +489,7 @@ describe('GET /companies', () => {
     const response = await inject({ method: 'GET', url: `${BASE}?page=9&limit=2` });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ code: 200, data: [], meta: { page: 9, limit: 2, total: 3 } });
+    expect(response.json()).toEqual({ data: [], meta: { ...META, page: 9, limit: 2, total: 3 } });
   });
 
   it('R78: sorts by name from A to Z', async () => {
@@ -541,7 +550,7 @@ describe('GET /companies', () => {
     });
 
     expect(names(response)).toEqual(['Garonne Digital']);
-    expect(response.json().meta).toEqual({ page: 1, limit: 1, total: 1 });
+    expect(response.json().meta).toMatchObject({ page: 1, limit: 1, total: 1 });
   });
 });
 
@@ -594,15 +603,14 @@ describe('isolation between users', () => {
     for (const response of responses) {
       expect(response.statusCode).toBe(404);
       expect(response.json()).toEqual({
-        code: 404,
+        code: 'COMPANY_NOT_FOUND',
         message: `Company ${created.id} not found`,
-        errCode: 'COMPANY_NOT_FOUND',
       });
     }
 
     // Exactly the same answer as for an id that does not exist at all.
     const missing = await asOther({ method: 'GET', url: `${BASE}/${UNKNOWN_ID}` });
-    expect(missing.json().errCode).toBe('COMPANY_NOT_FOUND');
+    expect(missing.json().code).toBe('COMPANY_NOT_FOUND');
 
     const after = await inject({ method: 'GET', url });
     expect(after.statusCode).toBe(200);

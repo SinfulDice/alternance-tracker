@@ -21,6 +21,6 @@ describe('checkHealth (no database)', () => {
     const error = await checkHealth().catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(UnavailableError);
-    expect(error).toMatchObject({ errCode: 'DATABASE_UNAVAILABLE', cause: outage });
+    expect(error).toMatchObject({ code: 'DATABASE_UNAVAILABLE', cause: outage });
   });
 });

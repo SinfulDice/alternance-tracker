@@ -45,7 +45,7 @@ export function makeCompaniesController(useCases: CompaniesUseCases) {
 
     async remove(request: FastifyRequest, reply: FastifyReply) {
       await useCases.deleteCompany(currentActor(request), request.params);
-      return sendData(reply, null); // SPEC R29, R76: 200 { code: 200, data: null }
+      return sendData(reply, { deleted: true }); // SPEC R29, R76: as in the course
     },
   };
 }

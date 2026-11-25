@@ -69,11 +69,11 @@ describe('roles in the identity use cases (no database)', () => {
     const ana = await account('ana', ROLES.suspended);
 
     await expect(checkAccessToken(tokenOf('ghost'))).rejects.toMatchObject({
-      errCode: 'ACCOUNT_NOT_FOUND',
+      code: 'ACCOUNT_NOT_FOUND',
     });
     await expect(checkAccessToken(tokenOf(ana.user.id))).rejects.toMatchObject({
       kind: 'forbidden',
-      errCode: 'ACCOUNT_SUSPENDED',
+      code: 'ACCOUNT_SUSPENDED',
     });
   });
 
@@ -84,10 +84,10 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(
       login({ email: 'ana@example.com', password: 'wrong-password' }),
-    ).rejects.toMatchObject({ errCode: 'INVALID_CREDENTIALS' });
+    ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
     await expect(
       login({ email: 'ana@example.com', password: 'correct-horse' }),
-    ).rejects.toMatchObject({ errCode: 'ACCOUNT_SUSPENDED' });
+    ).rejects.toMatchObject({ code: 'ACCOUNT_SUSPENDED' });
     expect(sessions.rows.size).toBe(before);
   });
 
@@ -96,7 +96,7 @@ describe('roles in the identity use cases (no database)', () => {
     const ana = await account('ana', ROLES.suspended);
 
     await expect(refreshSession(ana.refreshToken)).rejects.toMatchObject({
-      errCode: 'ACCOUNT_SUSPENDED',
+      code: 'ACCOUNT_SUSPENDED',
     });
     expect([...sessions.rows.values()].some((s) => s.userId === ana.user.id)).toBe(false);
   });
@@ -108,7 +108,7 @@ describe('roles in the identity use cases (no database)', () => {
     // Even an invalid body gets 403: the permission comes first.
     await expect(updateMe(demo.actor, { nope: true })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(updateMe(demo.actor, { name: 'New' })).rejects.toMatchObject({
-      errCode: 'PERMISSION_DENIED',
+      code: 'PERMISSION_DENIED',
     });
   });
 
@@ -119,7 +119,7 @@ describe('roles in the identity use cases (no database)', () => {
     await account('demo', ROLES.demo);
 
     await expect(listUsers(ana.actor, {})).rejects.toMatchObject({
-      errCode: 'PERMISSION_DENIED',
+      code: 'PERMISSION_DENIED',
     });
     const all = await listUsers(admin.actor, {});
     expect(all.data.map((user) => user.email)).toEqual([
@@ -139,7 +139,7 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(
       changeUserRole(ana.actor, { id: admin.user.id }, { role: 'suspended' }),
-    ).rejects.toMatchObject({ errCode: 'PERMISSION_DENIED' });
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 
     const updated = await changeUserRole(admin.actor, { id: ana.user.id }, { role: 'demo' });
     expect(updated).toMatchObject({ permissions: 1n, updatedAt: new Date('2026-11-25T10:00:01Z') });
@@ -153,11 +153,11 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(
       changeUserRole(admin.actor, { id: '00000000-0000-4000-8000-0000000000ff' }, { role: 'demo' }),
-    ).rejects.toMatchObject({ errCode: 'USER_NOT_FOUND' });
+    ).rejects.toMatchObject({ code: 'USER_NOT_FOUND' });
     for (const role of ['coach', 'custom', 'root']) {
       await expect(
         changeUserRole(admin.actor, { id: ana.user.id }, { role }),
-      ).rejects.toMatchObject({ errCode: 'VALIDATION_ERROR' });
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     }
   });
 
@@ -167,7 +167,7 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(
       changeUserRole(admin.actor, { id: admin.user.id }, { role: 'user' }),
-    ).rejects.toMatchObject({ kind: 'conflict', errCode: 'CANNOT_CHANGE_OWN_ROLE' });
+    ).rejects.toMatchObject({ kind: 'conflict', code: 'CANNOT_CHANGE_OWN_ROLE' });
     expect(users.rows.get(admin.user.id)?.permissions).toBe(31n);
   });
 

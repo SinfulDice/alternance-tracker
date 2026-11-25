@@ -70,7 +70,7 @@ describe('identity use cases (no database)', () => {
     await register(ANA);
 
     await expect(register({ ...ANA, email: 'ANA@example.com' })).rejects.toMatchObject({
-      errCode: 'EMAIL_ALREADY_USED',
+      code: 'EMAIL_ALREADY_USED',
     });
     expect(events.published).toHaveLength(1); // only the first sign-up
   });
@@ -79,7 +79,7 @@ describe('identity use cases (no database)', () => {
     const { register, users } = setup();
     users.insert = async () => DUPLICATE_EMAIL;
 
-    await expect(register(ANA)).rejects.toMatchObject({ errCode: 'EMAIL_ALREADY_USED' });
+    await expect(register(ANA)).rejects.toMatchObject({ code: 'EMAIL_ALREADY_USED' });
   });
 
   it('R188 R123 R171: login opens a new session and announces user.logged_in with the time', async () => {
@@ -109,7 +109,7 @@ describe('identity use cases (no database)', () => {
 
     for (const attempt of [wrongPassword, unknownEmail]) {
       await expect(attempt).rejects.toMatchObject({
-        errCode: 'INVALID_CREDENTIALS',
+        code: 'INVALID_CREDENTIALS',
         message: 'Invalid email or password',
       });
     }
@@ -127,7 +127,7 @@ describe('identity use cases (no database)', () => {
       `fp(${next.refreshToken})`,
     ]);
     await expect(refreshSession(refreshToken)).rejects.toMatchObject({
-      errCode: 'INVALID_REFRESH_TOKEN',
+      code: 'INVALID_REFRESH_TOKEN',
     });
   });
 
@@ -140,7 +140,7 @@ describe('identity use cases (no database)', () => {
 
     clock.advance(7 * DAY); // exactly the expiry date (R184)
     await expect(refreshSession(refreshToken)).rejects.toMatchObject({
-      errCode: 'INVALID_REFRESH_TOKEN',
+      code: 'INVALID_REFRESH_TOKEN',
     });
   });
 
@@ -162,13 +162,13 @@ describe('identity use cases (no database)', () => {
       checkAccessToken(async () => {
         throw new Error('jwt expired');
       }),
-    ).rejects.toMatchObject({ errCode: 'INVALID_ACCESS_TOKEN' });
+    ).rejects.toMatchObject({ code: 'INVALID_ACCESS_TOKEN' });
   });
 
   it('R188 R142: getMe of an account that is gone gives ACCOUNT_NOT_FOUND', async () => {
     const { getMe } = setup();
     await expect(getMe({ userId: 'ghost', permissions: 7n })).rejects.toMatchObject({
-      errCode: 'ACCOUNT_NOT_FOUND',
+      code: 'ACCOUNT_NOT_FOUND',
     });
   });
 
@@ -193,7 +193,7 @@ describe('identity use cases (no database)', () => {
     const { user } = await register(ANA);
 
     await expect(updateMe(actorOf(user), { email: 'x@example.com' })).rejects.toMatchObject({
-      errCode: 'VALIDATION_ERROR',
+      code: 'VALIDATION_ERROR',
     });
   });
 });

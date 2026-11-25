@@ -45,23 +45,27 @@ const REFRESH = 'POST /api/v1/auth/refresh';
 const ME = 'GET /api/v1/me';
 const loggedIn = (accessToken: string): Answer => ({
   status: 200,
-  body: { code: 200, data: { user: { id: 'u1', name: 'Ana' }, accessToken } },
+  body: { data: { user: { id: 'u1', name: 'Ana' }, accessToken } },
 });
 const refreshed = (accessToken: string): Answer => ({
   status: 200,
-  body: { code: 200, data: { accessToken } },
+  body: { data: { accessToken } },
 });
 const expired: Answer = {
   status: 401,
-  body: { code: 401, message: 'expired', errCode: 'INVALID_ACCESS_TOKEN' },
+  body: { code: 'INVALID_ACCESS_TOKEN', message: 'expired' },
 };
-const meOk: Answer = { status: 200, body: { code: 200, data: { id: 'u1', name: 'Ana' } } };
+const meOk: Answer = { status: 200, body: { data: { id: 'u1', name: 'Ana' } } };
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('API client', () => {
   it('R102: returns the method, URL, status and JSON body exactly as the API sent them', async () => {
-    const error = { code: 400, message: 'Invalid request data', fields: { name: 'Too small' } };
+    const error = {
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid request data',
+      fields: { name: ['too_small'] },
+    };
     const { fetch } = fakeFetch({ 'POST /api/v1/companies': { status: 400, body: error } });
     const client = createApiClient(fetch);
 
@@ -72,8 +76,8 @@ describe('API client', () => {
 
   it('R102: sends a body as JSON, and no content-type without a body', async () => {
     const { fetch, requests } = fakeFetch({
-      'POST /api/v1/companies': { status: 201, body: { code: 201, data: {} } },
-      'GET /api/v1/health': { status: 200, body: { code: 200, data: {} } },
+      'POST /api/v1/companies': { status: 201, body: { data: {} } },
+      'GET /api/v1/health': { status: 200, body: { data: {} } },
     });
     const client = createApiClient(fetch);
 
@@ -128,7 +132,7 @@ describe('API client', () => {
   it('R103: logout forgets the token, and listeners hear every change of state', async () => {
     const { fetch } = fakeFetch({
       [LOGIN]: loggedIn('token-1'),
-      'POST /api/v1/auth/logout': { status: 200, body: { code: 200, data: null } },
+      'POST /api/v1/auth/logout': { status: 200, body: { data: null } },
     });
     const client = createApiClient(fetch);
     const states: boolean[] = [];
@@ -160,7 +164,7 @@ describe('API client', () => {
   it('R104: if the refresh fails, the console is logged out and shows the original 401', async () => {
     const { fetch, requests } = fakeFetch({
       [LOGIN]: loggedIn('old'),
-      [REFRESH]: { status: 401, body: { code: 401, errCode: 'INVALID_REFRESH_TOKEN' } },
+      [REFRESH]: { status: 401, body: { code: 'INVALID_REFRESH_TOKEN', message: 'x' } },
       [ME]: expired,
     });
     const client = createApiClient(fetch);
@@ -191,7 +195,7 @@ describe('API client', () => {
   it('R104: another 401 (account deleted) does not trigger a refresh', async () => {
     const { fetch, requests } = fakeFetch({
       [LOGIN]: loggedIn('old'),
-      [ME]: { status: 401, body: { code: 401, errCode: 'ACCOUNT_NOT_FOUND' } },
+      [ME]: { status: 401, body: { code: 'ACCOUNT_NOT_FOUND', message: 'x' } },
     });
     const client = createApiClient(fetch);
     await client.call('POST', '/auth/login', {});
@@ -204,7 +208,7 @@ describe('API client', () => {
   it('R104: two requests expiring together share ONE refresh (a second one would reuse a rotated cookie)', async () => {
     const { fetch, requests } = fakeFetch({
       [LOGIN]: loggedIn('old'),
-      [REFRESH]: [refreshed('new'), { status: 401, body: { errCode: 'INVALID_REFRESH_TOKEN' } }],
+      [REFRESH]: [refreshed('new'), { status: 401, body: { code: 'INVALID_REFRESH_TOKEN' } }],
       [ME]: (request) => (request.headers.authorization === 'Bearer new' ? meOk : expired),
     });
     const client = createApiClient(fetch);

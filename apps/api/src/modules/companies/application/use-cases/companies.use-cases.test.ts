@@ -50,7 +50,7 @@ describe('companies use cases (no database)', () => {
 
     await expect(createCompany(ANA, { name: '' })).rejects.toBeInstanceOf(ValidationError);
     await expect(createCompany(ANA, { name: 'Acme', userId: BOB.userId })).rejects.toMatchObject({
-      fields: { userId: 'Unknown field' },
+      fields: { userId: ['unknown_field'] },
     });
     expect(companies.rows.size).toBe(0);
   });
@@ -60,7 +60,7 @@ describe('companies use cases (no database)', () => {
     await createCompany(ANA, { name: 'Acme' });
 
     await expect(createCompany(ANA, { name: 'ACME' })).rejects.toMatchObject({
-      errCode: 'COMPANY_NAME_TAKEN',
+      code: 'COMPANY_NAME_TAKEN',
     });
     // Another user may use it.
     await expect(createCompany(BOB, { name: 'Acme' })).resolves.toMatchObject({ name: 'Acme' });
@@ -82,7 +82,7 @@ describe('companies use cases (no database)', () => {
 
     await expect(getCompany(ANA, params)).rejects.toBeInstanceOf(NotFoundError);
     await expect(updateCompany(ANA, params, { name: 'Mine' })).rejects.toMatchObject({
-      errCode: 'COMPANY_NOT_FOUND',
+      code: 'COMPANY_NOT_FOUND',
     });
     await expect(deleteCompany(ANA, params)).rejects.toBeInstanceOf(NotFoundError);
     expect(companies.rows.get(bobs.id)?.name).toBe('Bob Corp');
@@ -147,7 +147,7 @@ describe('companies use cases (no database)', () => {
     // An invalid body still gets 403: the permission is checked first.
     await expect(createCompany(demo, { name: '' })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(updateCompany(demo, { id: company.id }, { name: 'X' })).rejects.toMatchObject({
-      errCode: 'PERMISSION_DENIED',
+      code: 'PERMISSION_DENIED',
     });
     await expect(deleteCompany(demo, { id: company.id })).rejects.toBeInstanceOf(ForbiddenError);
     expect(companies.rows.get(company.id)?.name).toBe('Acme');

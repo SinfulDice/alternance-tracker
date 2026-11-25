@@ -60,19 +60,19 @@ function refreshCookieOf(response: { cookies: { name: string; value: string }[] 
   return response.cookies.find((cookie) => cookie.name === 'refresh_token');
 }
 
-/** SPEC R30, R31: a 401 in the flat error format, with the expected errCode. */
-function expectUnauthorized(
-  response: { statusCode: number; json: () => unknown },
-  errCode: string,
-) {
+/** SPEC R30, R31: a 401 in the flat error format, with the expected code. */
+function expectUnauthorized(response: { statusCode: number; json: () => unknown }, code: string) {
   expect(response.statusCode).toBe(401);
-  expect(response.json()).toEqual({ code: 401, message: expect.any(String), errCode });
+  expect(response.json()).toEqual({ code, message: expect.any(String) });
 }
+
+/** SPEC R36: the `meta` of every success. */
+const META = { requestId: expect.stringMatching(/^req_/), timestamp: expect.any(String) };
 
 /** SPEC R30, R32: a 400 VALIDATION_ERROR whose `fields` names `field`. */
 function expectInvalidField(response: { statusCode: number; json: () => any }, field: string) {
   expect(response.statusCode).toBe(400);
-  expect(response.json()).toMatchObject({ code: 400, errCode: 'VALIDATION_ERROR' });
+  expect(response.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
   expect(Object.keys(response.json().fields)).toContain(field);
 }
 
@@ -105,7 +105,7 @@ describe('POST /auth/register', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    expect(response.json().code).toBe(201); // SPEC R36
+    expect(response.json()).not.toHaveProperty('code'); // SPEC R36: the status is not in the body
     const body = authResponseSchema.parse(response.json().data);
     expect(body.user).toMatchObject({ email: 'ana@example.com', name: 'Ana' });
     expect(body.accessToken.split('.')).toHaveLength(3); // a JWT: header.payload.signature
@@ -192,7 +192,7 @@ describe('POST /auth/register', () => {
       expectInvalidField(await register(payload), field);
     }
     expect((await register({ ...valid, role: 'admin' })).json().fields).toEqual({
-      role: 'Unknown field',
+      role: ['unknown_field'],
     });
   });
 
@@ -202,9 +202,8 @@ describe('POST /auth/register', () => {
 
     expect(response.statusCode).toBe(409);
     expect(response.json()).toEqual({
-      code: 409,
+      code: 'EMAIL_ALREADY_USED',
       message: 'An account with this email already exists',
-      errCode: 'EMAIL_ALREADY_USED',
     });
   });
 
@@ -215,7 +214,7 @@ describe('POST /auth/register', () => {
 
     expect(statuses).toEqual([201, 409, 409, 409, 409]);
     for (const response of responses.filter((r) => r.statusCode === 409)) {
-      expect(response.json().errCode).toBe('EMAIL_ALREADY_USED');
+      expect(response.json().code).toBe('EMAIL_ALREADY_USED');
     }
     expect(await prisma.user.count({ where: { email: payload.email } })).toBe(1);
   });
@@ -325,12 +324,12 @@ describe('POST /auth/refresh', () => {
 });
 
 describe('POST /auth/logout', () => {
-  it('R133 R29: deletes the session, clears the cookie and answers 200 { code: 200, data: null }', async () => {
+  it('R133 R29: deletes the session, clears the cookie and answers 200 { data: null }', async () => {
     const ana = await registerUser(app);
     const response = await withCookie('logout', ana.refreshToken);
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ code: 200, data: null });
+    expect(response.json()).toEqual({ data: null, meta: META });
     const cleared = refreshCookieOf(response) as { value: string; expires?: Date } | undefined;
     expect(cleared?.value).toBe('');
     expect(cleared?.expires?.getTime()).toBeLessThan(Date.now());
@@ -341,7 +340,7 @@ describe('POST /auth/logout', () => {
   it('R133: without a cookie or with an unknown one, the same 200 answer', async () => {
     for (const response of [await withCookie('logout'), await withCookie('logout', 'unknown')]) {
       expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ code: 200, data: null });
+      expect(response.json()).toEqual({ data: null, meta: META });
     }
   });
 
@@ -411,7 +410,7 @@ describe('GET /me and PATCH /me', () => {
     const response = await getMe(ana.authHeader.authorization);
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().code).toBe(200);
+    expect(response.json().meta).toEqual(META);
     expect(response.json().data).toMatchObject({
       id: ana.user.id,
       email: 'ana@example.com',
@@ -458,7 +457,7 @@ describe('GET /me and PATCH /me', () => {
         payload,
       });
       expect(response.statusCode, JSON.stringify(payload)).toBe(400);
-      expect(response.json().errCode).toBe('VALIDATION_ERROR');
+      expect(response.json().code).toBe('VALIDATION_ERROR');
     }
     expect((await getMe(ana.authHeader.authorization)).json().data.email).toBe('ana@example.com');
   });

@@ -86,12 +86,14 @@ export type Actor = Readonly<{ userId: string; permissions: bigint }>;
 
 /**
  * SPEC R308: the use case demands a permission; without it, 403
- * `PERMISSION_DENIED`. Called FIRST in the use case, before reading the input
+ * `PERMISSION_DENIED`, with the missing permission in `details` (R27). Called FIRST in the use case, before reading the input
  * (SPEC R309).
  */
 export function requirePermission(actor: Actor, permission: Permission): void {
   if (!hasPermission(actor.permissions, permission)) {
     const name = permissionNames(permission)[0];
-    throw new ForbiddenError('PERMISSION_DENIED', `Your role does not allow this (needs ${name})`);
+    throw new ForbiddenError('PERMISSION_DENIED', `Your role does not allow this (needs ${name})`, {
+      permission: name,
+    });
   }
 }

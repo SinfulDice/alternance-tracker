@@ -14,7 +14,7 @@ export type ApiCall = {
   method: HttpMethod;
   url: string;
   status: number;
-  /** The JSON body, untouched: `{ code, data, meta? }` or `{ code, message, fields?, errCode }`. */
+  /** The JSON body, untouched: `{ data, meta }` or `{ code, message, fields?, details? }` (R102). */
   body: unknown;
 };
 
@@ -87,7 +87,7 @@ export function createApiClient(fetchFn: typeof fetch = fetch.bind(globalThis)):
 
   async function call(method: HttpMethod, path: string, body?: unknown): Promise<ApiCall> {
     const first = await send(method, path, body);
-    if (isPublic(path) || errCodeOf(first) !== 'INVALID_ACCESS_TOKEN') return first;
+    if (isPublic(path) || errorCodeOf(first) !== 'INVALID_ACCESS_TOKEN') return first;
 
     // R104: the access token has expired (15 min). Renew it ONCE, then replay.
     const refreshed = await refreshOnce();
@@ -117,10 +117,11 @@ function isSuccess(call: ApiCall): boolean {
   return call.status >= 200 && call.status < 300;
 }
 
-/** The `errCode` of an error body, if any. */
-export function errCodeOf(call: ApiCall): string | undefined {
-  const errCode = (call.body as { errCode?: unknown } | null)?.errCode;
-  return typeof errCode === 'string' ? errCode : undefined;
+/** The `code` of an error body (SPEC R30), e.g. `INVALID_ACCESS_TOKEN`; undefined for a success. */
+export function errorCodeOf(call: ApiCall): string | undefined {
+  if (isSuccess(call)) return undefined;
+  const code = (call.body as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
 }
 
 /** The body as JSON, `null` when empty, or the raw text if it is not JSON (e.g. a proxy error page). */

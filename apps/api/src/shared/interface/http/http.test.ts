@@ -13,12 +13,46 @@ import { httpStatusOf } from './error-handler.js';
 afterAll(closeDatabase);
 
 describe('health', () => {
-  it('R50 R36 R15: GET /api/v1/health answers 200 { code, data } when the database responds', async () => {
+  it('R50 R36 R15: GET /api/v1/health answers 200 { data, meta } when the database responds', async () => {
     const app = buildApp();
     const response = await app.inject({ method: 'GET', url: '/api/v1/health' });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ code: 200, data: { status: 'ok', db: 'up' } });
+    expect(response.json()).toEqual({
+      data: { status: 'ok', db: 'up' },
+      meta: {
+        requestId: expect.stringMatching(/^req_[0-9a-f]{8}$/),
+        timestamp: expect.any(String),
+      },
+    });
+  });
+
+  it('R36: meta.timestamp is the ISO date of the answer, and no HTTP status is in the body', async () => {
+    const app = buildApp();
+    const before = Date.now();
+    const body = (await app.inject({ method: 'GET', url: '/api/v1/health' })).json();
+
+    expect(body).not.toHaveProperty('code');
+    expect(new Date(body.meta.timestamp).toISOString()).toBe(body.meta.timestamp);
+    expect(Date.parse(body.meta.timestamp)).toBeGreaterThanOrEqual(before - 1);
+  });
+
+  it('R28: each request has its own req_ id, in meta, in the x-request-id header and in the logs', async () => {
+    const lines: string[] = [];
+    const app = buildApp({ logStream: { write: (line) => lines.push(line) } });
+    const first = await app.inject({ method: 'GET', url: '/api/v1/health' });
+    const second = await app.inject({ method: 'GET', url: '/api/v1/health' });
+
+    const id = first.json().meta.requestId;
+    expect(first.headers['x-request-id']).toBe(id);
+    expect(second.json().meta.requestId).not.toBe(id);
+    expect(lines.some((line) => JSON.parse(line).reqId === id)).toBe(true);
+
+    // Errors carry it too, in the header (their body follows R30).
+    const missing = await app.inject({ method: 'GET', url: '/api/v1/nope' });
+    const protectedRoute = await app.inject({ method: 'GET', url: '/api/v1/me' });
+    expect(missing.headers['x-request-id']).toMatch(/^req_[0-9a-f]{8}$/);
+    expect(protectedRoute.headers['x-request-id']).toMatch(/^req_[0-9a-f]{8}$/);
   });
 
   it('R51 R30 R33: answers 503 DATABASE_UNAVAILABLE without the cause when the database is down', async () => {
@@ -33,9 +67,8 @@ describe('health', () => {
 
     expect(response.statusCode).toBe(503);
     expect(response.json()).toEqual({
-      code: 503,
+      code: 'DATABASE_UNAVAILABLE',
       message: 'Database is unreachable',
-      errCode: 'DATABASE_UNAVAILABLE',
     });
     expect(response.body).not.toContain('10.0.0.5');
     expect(lines.join('\n')).toContain('10.0.0.5'); // the cause is in the logs only
@@ -56,9 +89,8 @@ describe('error handling', () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.json()).toEqual({
-      code: 404,
+      code: 'ROUTE_NOT_FOUND',
       message: 'Route GET /api/v1/nope not found',
-      errCode: 'ROUTE_NOT_FOUND',
     });
   });
 
@@ -71,9 +103,8 @@ describe('error handling', () => {
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({
-      code: 500,
+      code: 'INTERNAL_ERROR',
       message: 'Internal server error',
-      errCode: 'INTERNAL_ERROR',
     });
     expect(response.body).not.toContain('secret');
   });
@@ -88,7 +119,7 @@ describe('error handling', () => {
     });
 
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toMatchObject({ code: 400, errCode: 'BAD_REQUEST' });
+    expect(response.json()).toMatchObject({ code: 'BAD_REQUEST' });
     expect(response.json()).not.toHaveProperty('fields');
   });
 
@@ -102,26 +133,27 @@ describe('error handling', () => {
     });
 
     expect(response.statusCode).toBe(413);
-    expect(response.json()).toMatchObject({ code: 413, errCode: 'REQUEST_ERROR' });
+    expect(response.json()).toMatchObject({ code: 'REQUEST_ERROR' });
   });
 });
 
 describe('error classes', () => {
-  it('R31 R38: each error kind is translated into the HTTP status of its errCode', () => {
+  it('R31 R38: each error kind is translated into the HTTP status of its code', () => {
     const cases = [
       [new ValidationError('x'), 400, 'VALIDATION_ERROR'],
       [new UnauthorizedError('INVALID_CREDENTIALS', 'x'), 401, 'INVALID_CREDENTIALS'],
       [new UnauthorizedError('INVALID_ACCESS_TOKEN', 'x'), 401, 'INVALID_ACCESS_TOKEN'],
       [new UnauthorizedError('INVALID_REFRESH_TOKEN', 'x'), 401, 'INVALID_REFRESH_TOKEN'],
+      [new UnauthorizedError('REFRESH_TOKEN_REUSED', 'x'), 401, 'REFRESH_TOKEN_REUSED'],
       [new UnauthorizedError('ACCOUNT_NOT_FOUND', 'x'), 401, 'ACCOUNT_NOT_FOUND'],
       [new NotFoundError('COMPANY_NOT_FOUND', 'x'), 404, 'COMPANY_NOT_FOUND'],
       [new ConflictError('EMAIL_ALREADY_USED', 'x'), 409, 'EMAIL_ALREADY_USED'],
       [new ConflictError('COMPANY_NAME_TAKEN', 'x'), 409, 'COMPANY_NAME_TAKEN'],
       [new UnavailableError('DATABASE_UNAVAILABLE', 'x'), 503, 'DATABASE_UNAVAILABLE'],
     ] as const;
-    for (const [error, statusCode, errCode] of cases) {
-      expect(httpStatusOf(error), errCode).toBe(statusCode);
-      expect(error.errCode).toBe(errCode);
+    for (const [error, statusCode, code] of cases) {
+      expect(httpStatusOf(error), code).toBe(statusCode);
+      expect(error.code).toBe(code);
     }
   });
 });
