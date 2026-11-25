@@ -13,4 +13,4 @@ lieu ou lien, notes de préparation, compte rendu).
 - `GET /interviews` (à venir, triés par date), `PATCH /interviews/:id`, `DELETE /interviews/:id`
 - Plus tard : `GET /interviews.ics` (export calendrier)
 
-**Dépendances** : le service de `applications`.
+**Dépendances** : `applications`, par un port déclaré ici et branché dans `app.ts` (R13).

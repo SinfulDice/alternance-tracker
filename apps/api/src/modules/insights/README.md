@@ -12,4 +12,5 @@
 - `GET /insights/timeline` : candidatures envoyées par semaine
 - `GET /insights/today` : ce qu'il y a à faire aujourd'hui (relances, entretiens)
 
-**Dépendances** : les services de `applications`, `interviews` et `reminders` (jamais leurs repositories).
+**Dépendances** : `applications`, `interviews` et `reminders`, par des ports déclarés ici et branchés dans
+`app.ts` (R13).

@@ -8,9 +8,14 @@ import {
   type TestUser,
 } from '../../../test/helpers.js';
 import { buildApp } from '../../app.js';
-import { prisma } from '../../shared/db/prisma.js';
-import * as companiesRepository from './companies.repository.js';
-import { companyResponseSchema, type CompanyResponse } from './companies.schemas.js';
+import { prisma } from '../../shared/infrastructure/db/prisma.js';
+import { DUPLICATE_NAME } from './application/company.repository.js';
+import { companyNameSchema, createCompany as newCompany, updateCompany } from './domain/company.js';
+import { prismaCompanyRepository } from './infrastructure/prisma-company.repository.js';
+import {
+  companyResponseSchema,
+  type CompanyResponse,
+} from './interface/http/companies.response-schemas.js';
 
 /**
  * Integration tests: real app, real (test) database, fake HTTP requests sent
@@ -636,17 +641,43 @@ describe('isolation between users', () => {
     ).rejects.toThrow();
   });
 
-  it('R39: when the index refuses a name, the repository says DUPLICATE_NAME instead of failing', async () => {
+  it('R183: the Prisma adapter stores exactly the id and the dates chosen by the domain', async () => {
+    const createdAt = new Date('2020-01-02T03:04:05.678Z');
+    const updatedAt = new Date('2021-06-07T08:09:10.111Z');
+    const company = newCompany({
+      id: '00000000-0000-4000-8000-0000000000bb',
+      userId: me.user.id,
+      fields: { name: companyNameSchema.parse('Dated') },
+      now: createdAt,
+    });
+
+    await prismaCompanyRepository.insert(company);
+    await prismaCompanyRepository.update(updateCompany(company, {}, updatedAt));
+
+    const stored = await prisma.company.findUniqueOrThrow({ where: { id: company.id } });
+    expect(stored.createdAt).toEqual(createdAt);
+    expect(stored.updatedAt).toEqual(updatedAt); // not "now": Prisma keeps the given value
+  });
+
+  it('R39: when the index refuses a name, the repository adapter says DUPLICATE_NAME instead of failing', async () => {
     const acme = await createCompany({ name: 'Acme' });
     const globex = await createCompany({ name: 'Globex' });
 
-    // Called directly, without the service check, as during a race.
-    expect(await companiesRepository.create(me.user.id, { name: 'ACME' })).toBe(
-      companiesRepository.DUPLICATE_NAME,
+    // Called directly, without the use case check, as during a race.
+    const duplicate = newCompany({
+      id: '00000000-0000-4000-8000-0000000000aa',
+      userId: me.user.id,
+      fields: { name: companyNameSchema.parse('ACME') },
+      now: new Date(),
+    });
+    expect(await prismaCompanyRepository.insert(duplicate)).toBe(DUPLICATE_NAME);
+    const storedGlobex = await prismaCompanyRepository.findById(me.user.id, globex.id);
+    const renamed = updateCompany(
+      storedGlobex!,
+      { name: companyNameSchema.parse('acme') },
+      new Date(),
     );
-    expect(await companiesRepository.update(globex.id, { name: 'acme' })).toBe(
-      companiesRepository.DUPLICATE_NAME,
-    );
+    expect(await prismaCompanyRepository.update(renamed)).toBe(DUPLICATE_NAME);
     expect(await prisma.company.count()).toBe(2);
     expect((await prisma.company.findUniqueOrThrow({ where: { id: acme.id } })).name).toBe('Acme');
   });

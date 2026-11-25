@@ -3,13 +3,13 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeDatabase, registerUser, resetDatabase } from '../../../test/helpers.js';
 import { buildApp } from '../../app.js';
-import { prisma } from '../../shared/db/prisma.js';
-import { refreshCookieOptions } from './identity.cookies.js';
+import { prisma } from '../../shared/infrastructure/db/prisma.js';
+import { refreshCookieOptions } from './interface/http/identity.cookies.js';
 import {
   authResponseSchema,
   refreshResponseSchema,
   userResponseSchema,
-} from './identity.schemas.js';
+} from './interface/http/identity.response-schemas.js';
 
 /**
  * Integration tests of the identity module: real app, real test database.
@@ -272,8 +272,8 @@ describe('refresh cookie', () => {
   });
 
   it('R125: the cookie is Secure (HTTPS only) in production', () => {
-    expect(refreshCookieOptions('production').secure).toBe(true);
-    expect(refreshCookieOptions('development').secure).toBe(false);
+    expect(refreshCookieOptions({ nodeEnv: 'production', ttlDays: 7 }).secure).toBe(true);
+    expect(refreshCookieOptions({ nodeEnv: 'development', ttlDays: 7 }).secure).toBe(false);
   });
 });
 

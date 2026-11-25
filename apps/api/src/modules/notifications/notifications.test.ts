@@ -8,10 +8,10 @@ import {
   settle,
 } from '../../../test/helpers.js';
 import { buildApp } from '../../app.js';
-import { config } from '../../shared/config/env.js';
-import { subscribe } from '../../shared/events/bus.js';
-import type { Mail } from '../../shared/mail/mailer.js';
-import * as notificationsService from './notifications.service.js';
+import { config } from '../../shared/infrastructure/config/env.js';
+import { eventBus } from '../../shared/infrastructure/events/bus.js';
+import type { Mail } from './application/mailer.js';
+import { makeSendLoginAlert } from './application/use-cases/send-login-alert.js';
 
 /**
  * Events and mails (SPEC section 13): the real app and database, with a fake
@@ -129,9 +129,9 @@ describe('events published by identity', () => {
     const record = (name: string) => (payload: object) =>
       void events.push({ name, payload: { ...payload } });
     const unsubscribes = [
-      subscribe('user.registered', record('user.registered'), () => {}),
-      subscribe('user.logged_in', record('user.logged_in'), () => {}),
-      subscribe('user.updated', record('user.updated'), () => {}),
+      eventBus.subscribe('user.registered', record('user.registered'), () => {}),
+      eventBus.subscribe('user.logged_in', record('user.logged_in'), () => {}),
+      eventBus.subscribe('user.updated', record('user.updated'), () => {}),
     ];
 
     const ana = await registerUser(app, { email: 'ana@example.com', name: 'Ana' });
@@ -198,15 +198,16 @@ describe('when sending fails', () => {
 describe('mail contents', () => {
   it('R174: the login date is written in French, in Paris time (winter and summer)', async () => {
     const { mailer, sent: mails } = recordingMailer();
+    const sendLoginAlert = makeSendLoginAlert({ mailer, mailFrom: config.MAIL_FROM });
     const user = { userId: 'u1', email: 'ana@example.com', name: 'Ana' };
 
     // 13:05 UTC is 14:05 in Paris in winter (UTC+1)...
-    await notificationsService.sendLoginAlert(mailer, {
+    await sendLoginAlert({
       ...user,
       at: new Date('2026-11-18T13:05:00Z'),
     });
     // ...and 12:00 UTC is 14:00 in summer (UTC+2).
-    await notificationsService.sendLoginAlert(mailer, {
+    await sendLoginAlert({
       ...user,
       at: new Date('2026-07-01T12:00:00Z'),
     });

@@ -13,4 +13,5 @@ date de publication, source).
 - `POST /offers`, `PATCH /offers/:id`, `DELETE /offers/:id`
 - Plus tard : `POST /offers/import` (extension Chrome + extraction par un LLM local, voir `docs/roadmap.md`)
 
-**Dépendances** : le service de `companies` (une offre appartient à une entreprise).
+**Dépendances** : `companies` (une offre appartient à une entreprise), par un port déclaré ici et branché
+dans `app.ts` (R13).
