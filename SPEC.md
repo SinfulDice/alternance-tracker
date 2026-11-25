@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -15,7 +15,7 @@ Les points marqués **⚠ CHOIX** sont des décisions que ton brief ne tranchait
 **v1 (cette session)** : fondations du monorepo, socle partagé, module `companies` en CRUD complet,
 dossiers + README des autres modules, docs du domaine, seed, squelette web.
 
-**Étape en cours (2026-11-18)** : bus d'événements et mails envoyés à l'utilisateur (section 13). Faits : authentification JWT et isolation des données (section 11), format des réponses (section 5).
+**Étape en cours (2026-11-25, consigne du cours)** : passage de tout le code de l'API en **clean architecture** (sections 3 et 14), sans changer le comportement de l'API. Faits : événements et mails (section 13), authentification JWT et isolation des données (section 11), format des réponses (section 5).
 
 **Plus tard (pas codé maintenant)** : contacts, offres, candidatures + machine à états
 
@@ -33,15 +33,33 @@ dossiers + README des autres modules, docs du domaine, seed, squelette web.
 - **R7** `[manuel]` Les tests utilisent une base séparée (`alternance_test`) : lancer les tests n'efface jamais les données de dev.
 - **R8** `[manuel]` **⚠ CHOIX** Langue : code, noms de fichiers, messages d'erreur de l'API et commits en anglais ; documentation (`docs/`, README, CLAUDE.md, SPEC.md) en français.
 
-## 3. Architecture
+## 3. Architecture _(réécrite le 2026-11-25, consigne du cours : clean architecture)_
 
-- **R10** `[manuel]` Le code de l'API est rangé par contexte métier dans `src/modules/<module>/` (identity, companies, offers, applications, interviews, reminders, documents, insights), plus `src/shared/` (http, db, events, config, validation, health, mail) et `src/jobs/`. _(validation et health ajoutés le 2026-11-18, R38 ; mail ajouté le 2026-11-18, R177.)_
-- **R11** `[manuel]` Chaque module est découpé en couches : `routes` → `controller` → `service` → `repository`, plus `schemas` et `test`.
-- **R12** `[lint]` Seul un fichier `*.repository.ts` a le droit d'importer le client Prisma. Exceptions : `shared/db/`, `server.ts` (fermeture propre), les tests et le seed.
-- **R13** `[lint]` Un module n'importe jamais le repository d'un autre module (il passe par son service).
-- **R14** `[manuel]` Un controller ne contient aucune règle métier ni aucune validation : il lit la requête, la passe telle quelle au service, renvoie la réponse (R37). _(Modifiée le 2026-11-18 : la validation passe dans les services, R38.)_
-- **R16** `[manuel]` Chaque module a un **presenter** (`*.presenter.ts`) qui transforme les données renvoyées par le service en réponse HTTP. C'est le controller qui l'appelle ; le service ne connaît pas le format des réponses. _(Ajoutée le 2026-11-16.)_
+Le métier est au centre et ne dépend de rien ; les outils techniques (Prisma, Fastify, argon2,
+nodemailer…) sont à l'extérieur et se branchent sur lui. Les imports pointent toujours vers le centre :
+
+```
+interface (Fastify, écouteurs)  ──►  application (cas d'usage, ports)  ──►  domain (entités)
+infrastructure (Prisma, argon2…) ──►  application / domain
+composition (*.module.ts, app.ts) : le seul endroit qui assemble les couches
+```
+
+- **R10** `[manuel]` Le code de l'API est rangé par contexte métier dans `src/modules/<module>/` (identity, companies, notifications, health, et plus tard offers, applications, interviews, reminders, documents, insights), plus `src/shared/` (ce qui sert à plusieurs modules) et `src/jobs/`. _(Modifiée le 2026-11-25 : `health` devient un module.)_
+- **R11** `[manuel]` Chaque module, et `shared/`, est découpé en **quatre couches**, plus un fichier de composition :
+  - `domain/` : entités, objets valeur, erreurs métier, règles pures (aucune entrée-sortie) ;
+  - `application/` : les **ports** (types qui décrivent ce dont le métier a besoin : « sauver une entreprise », « hacher un mot de passe »…), les schémas d'entrée, et les **cas d'usage**, un par fichier dans `application/use-cases/` ;
+  - `infrastructure/` : les **adaptateurs** qui implémentent les ports avec un outil (Prisma, argon2, `node:crypto`, nodemailer, `EventEmitter`, lecture de la config) ;
+  - `interface/` : ce qui fait entrer une demande dans l'application : `interface/http/` (routes, controllers, presenters, hooks Fastify) et `interface/events/` (écouteurs d'événements) ;
+  - `<module>.module.ts` : la composition du module (voir R18).
+    _(Modifiée le 2026-11-25 : remplace routes → controller → service → repository.)_
+- **R12** `[lint]` **Règle des dépendances.** `domain/` n'importe que `domain/` (du module ou de `shared/`). `application/` n'importe que `domain/` et `application/`. `infrastructure/` n'importe jamais `interface/`. `interface/` n'importe jamais `infrastructure/`. Seuls les fichiers de composition (`*.module.ts`, `app.ts`, `server.ts`), le seed et les tests importent plusieurs couches librement. _(Modifiée le 2026-11-25 : remplace « seul un repository importe Prisma », couvert par R17.)_
+- **R13** `[lint]` Un module n'importe jamais un fichier d'un autre module ; `shared/` n'importe jamais un module. Seul `app.ts` assemble les modules entre eux. _(Modifiée le 2026-11-25 : avant, un module pouvait importer le service d'un autre.)_
+- **R14** `[manuel]` Un controller ne contient aucune règle métier ni aucune validation : il lit la requête, passe les données brutes au cas d'usage, passe le résultat au presenter et envoie la réponse (R37). Un cas d'usage ne connaît ni `request` ni `reply`. _(Modifiée le 2026-11-25 : cas d'usage au lieu de service.)_
 - **R15** `[test]` Toutes les routes sont sous le préfixe `/api/v1`.
+- **R16** `[manuel]` Chaque module qui répond en HTTP a un **presenter** (`interface/http/*.presenter.ts`) qui transforme l'entité renvoyée par le cas d'usage en réponse HTTP, champ par champ. C'est le controller qui l'appelle ; le cas d'usage ne connaît pas le format des réponses. _(Ajoutée le 2026-11-16, modifiée le 2026-11-25 : emplacement.)_
+- **R17** `[lint]` Chaque outil technique n'est importé que dans sa couche : le client Prisma (`generated/prisma`, `shared/infrastructure/db/prisma.ts`), `argon2`, `nodemailer`, `node:events` et la config (`env.ts`) seulement dans `infrastructure/` ; `fastify` et `@fastify/*` seulement dans `interface/`. Exceptions : les fichiers de composition, le seed et les tests. Zod est permis dans `domain/`, `application/` et `interface/` (R181). _(Ajoutée le 2026-11-25.)_
+- **R18** `[manuel]` **Injection des dépendances par des fonctions** (pas de classes, pas de conteneur) : un cas d'usage est créé par une _factory_ qui reçoit ses ports, `makeCreateCompany({ companies, ids, clock })`, et renvoie la fonction prête à servir. Le fichier `<module>.module.ts` crée les adaptateurs réels, les donne aux factories et renvoie les routes (ou les écouteurs) du module ; `app.ts` appelle chaque module. Les valeurs de la config dont un cas d'usage ou une route a besoin (durée de session, `MAIL_FROM`…) lui sont passées de la même façon. _(Ajoutée le 2026-11-25.)_
+- **R19** `[manuel]` Un port est un **type TypeScript** dans `application/` (ex. `type CompanyRepository = { findById(...): Promise<Company | null>; ... }`). Chaque adaptateur est vérifié par le compilateur contre son port (`satisfies CompanyRepository`). _(Ajoutée le 2026-11-25.)_
 
 ## 4. Configuration
 
@@ -56,7 +74,7 @@ service**, **une erreur de la base n'est jamais renvoyée au client**.
 ### Succès
 
 - **R36** `[test]` Tout succès a la forme `{ "code", "data", "meta"? }` : `code` répète le statut HTTP (nombre, ex. `200`, `201`), `data` contient le résultat, `meta` n'existe que pour les listes (R40).
-- **R37** `[lint]` Seuls les controllers construisent une réponse de succès (avec l'outil commun `shared/http/responses.ts`). Un service, un repository ou un presenter ne l'importent jamais.
+- **R37** `[lint]` Seuls les controllers construisent une réponse de succès (avec l'outil commun `shared/interface/http/responses.ts`). Aucun autre fichier ne l'importe (presenter compris). _(Modifiée le 2026-11-25 : emplacement.)_
 - **R29** `[test]` **⚠ CHOIX** Une action réussie qui n'a rien à renvoyer (suppression, logout) répond **200** `{ "code": 200, "data": null }` (plus de 204 sans corps : tous les succès ont la même forme).
 
 ### Erreurs
@@ -83,8 +101,19 @@ service**, **une erreur de la base n'est jamais renvoyée au client**.
   Un nouveau cas d'erreur = une nouvelle ligne ici, avant le code.
 
 - **R32** `[test]` **⚠ CHOIX** Pour une erreur de validation (`VALIDATION_ERROR`), `fields` est un objet « champ → message » : `{ "name": "Too small: …", "website": "Invalid URL" }`. Un champ imbriqué s'écrit avec des points (`address.city`). Un champ inconnu apparaît sous son nom avec le message `Unknown field`. S'il y a plusieurs messages pour un champ, seul le premier est gardé. Une erreur qui ne vise aucun champ (ex. `PATCH` avec `{}`) devient le `message`, et `fields` est absent s'il est vide ; sinon `message` vaut `Invalid request data`.
-- **R38** `[lint]` **Une erreur vient toujours d'un service.** Seuls les fichiers `*.service.ts` lancent les erreurs de `shared/http/errors.ts`, y compris la **validation** : chaque service valide lui-même ses entrées avec Zod (corps, paramètres d'URL, query). Le controller lui passe la requête brute. Le contrôle de l'access token est décidé par `identity.service.ts` (le hook `authenticate` ne fait que lui transmettre le résultat de la vérification). Les controllers, routes, repositories, presenters et hooks n'importent jamais `errors.ts`. **Seules exceptions**, gérées par le handler central : les refus de Fastify avant notre code (R34, R35) et les bugs imprévus (R33).
-- **R39** `[test]` **Une erreur de la base n'est jamais renvoyée au client.** Un refus de la base que l'on sait prévoir (doublon refusé par un index unique, code Prisma `P2002`) est reconnu dans le repository, qui le signale au service ; le service lance l'erreur métier habituelle (ex. `COMPANY_NAME_TAKEN`, `EMAIL_ALREADY_USED`). Toute autre erreur de base devient un 500 `INTERNAL_ERROR` sans aucun détail (R33).
+- **R38** `[lint]` **Une erreur métier vient toujours du domaine ou d'un cas d'usage.** Les classes d'erreur (`shared/domain/errors.ts`) **ne connaissent pas HTTP** : chacune porte une _sorte_ et un `errCode` de R31. Seuls les fichiers de `domain/` et `application/` les créent et les lancent (importer seulement un **type** d'erreur est permis partout). La **validation** en fait partie : chaque cas d'usage reçoit les données brutes (corps, paramètres d'URL, query) et les vérifie lui-même avec Zod (`parseInput`, `shared/application/`). Le contrôle de l'access token est décidé par le cas d'usage `checkAccessToken` d'`identity` (le hook Fastify ne fait que lui transmettre le résultat de la vérification). Le handler central (`shared/interface/http/error-handler.ts`) traduit la sorte en statut HTTP :
+
+  | Sorte (classe)                        | HTTP |
+  | ------------------------------------- | ---- |
+  | validation (`ValidationError`)        | 400  |
+  | non authentifié (`UnauthorizedError`) | 401  |
+  | introuvable (`NotFoundError`)         | 404  |
+  | conflit (`ConflictError`)             | 409  |
+  | indisponible (`UnavailableError`)     | 503  |
+
+  **Seules exceptions**, créées par le handler central : les refus de Fastify avant notre code (R34, R35) et les bugs imprévus (R33). _(Modifiée le 2026-11-25 : « service » devient domaine ou cas d'usage ; les erreurs perdent leur statut HTTP.)_
+
+- **R39** `[test]` **Une erreur de la base n'est jamais renvoyée au client.** Un refus de la base que l'on sait prévoir (doublon refusé par un index unique, code Prisma `P2002`) est reconnu dans l'adaptateur de l'infrastructure (le repository Prisma), qui le signale au cas d'usage par une valeur de retour ; le cas d'usage lance l'erreur métier habituelle (ex. `COMPANY_NAME_TAKEN`, `EMAIL_ALREADY_USED`). Toute autre erreur de base devient un 500 `INTERNAL_ERROR` sans aucun détail (R33). _(Modifiée le 2026-11-25 : adaptateur et cas d'usage.)_
 - **R33** `[test]` Une erreur 500 ne montre jamais le détail technique au client (pas de stack, pas de message SQL) ; le détail est seulement dans les logs.
 - **R34** `[test]` Une route inconnue renvoie 404 `ROUTE_NOT_FOUND` avec le même format. _(Modifiée le 2026-11-18 : nouveau format.)_
 - **R35** `[test]` Une erreur levée par Fastify avant notre code garde son statut 4xx et utilise le même format : `BAD_REQUEST` pour un 400 (JSON mal formé…), `REQUEST_ERROR` pour les autres 4xx. _(Modifiée le 2026-11-18 : nouveau format.)_
@@ -236,7 +265,7 @@ identity.service ──publish('user.registered')──▶ bus (shared/events) �
 
 ### Bus d'événements
 
-- **R170** `[test]` `src/shared/events/` fournit un bus construit sur `EventEmitter` de Node (`node:events`), avec deux fonctions typées : `publish(name, payload)` et `subscribe(name, handler)`. Un nom d'événement inconnu ou un payload de la mauvaise forme ne compile pas.
+- **R170** `[test]` Le catalogue des événements et les ports `EventPublisher` (`publish(name, payload)`) et `EventSubscriber` (`subscribe(name, handler)`) sont dans `shared/application/` ; le bus qui les implémente, construit sur `EventEmitter` de Node (`node:events`), est dans `shared/infrastructure/events/`. Un nom d'événement inconnu ou un payload de la mauvaise forme ne compile pas. Un cas d'usage reçoit l'`EventPublisher` par injection (R18). _(Modifiée le 2026-11-25 : ports et adaptateur.)_
 - **R171** `[test]` Événements publiés par `identity`, **seulement après une action réussie** :
 
   | Événement         | Quand                      | Payload                                |
@@ -248,7 +277,7 @@ identity.service ──publish('user.registered')──▶ bus (shared/events) �
   Un payload ne contient jamais de mot de passe, d'empreinte ni de jeton. Une action refusée (400, 401, 409) ne publie rien. `POST /auth/refresh` et le logout ne publient rien.
 
 - **R172** `[test]` **⚠ CHOIX** Le bus n'attend pas les écouteurs : la réponse HTTP part sans attendre l'envoi du mail. Si un écouteur échoue (serveur mail éteint…), l'erreur est écrite dans les logs (niveau `error`) et **n'atteint jamais le client** : l'inscription, la connexion ou la modification réussit quand même. Pas de nouvel essai.
-- **R173** `[lint]` Aucun module n'importe le module `notifications` : il est branché une seule fois dans `app.ts`. Un module ne communique avec lui que par les événements.
+- **R173** `[lint]` Aucun module n'importe le module `notifications` : il est branché une seule fois dans `app.ts`. Un module ne communique avec lui que par les événements. (Cas particulier de R13.)
 
 ### Mails (module `notifications`)
 
@@ -259,10 +288,36 @@ identity.service ──publish('user.registered')──▶ bus (shared/events) �
   | `user.logged_in`  | `Nouvelle connexion à ton compte`  | la date et l'heure (heure de Paris), et « si ce n'est pas toi, change ton mot de passe » |
   | `user.updated`    | `Ton profil a été modifié`         | le nouveau nom                                                                           |
 - **R175** `[test]` **⚠ CHOIX** L'inscription envoie **seulement** le mail de bienvenue, pas celui de connexion (même si elle connecte l'utilisateur, R120). Chaque `PATCH /me` réussi envoie un mail, même si le nom n'a pas changé.
-- **R176** `[manuel]` Le seed ne déclenche aucun mail (il passe par le repository, pas par le service).
+- **R176** `[manuel]` Le seed ne déclenche aucun mail (il passe par les adaptateurs de l'infrastructure, pas par les cas d'usage). _(Modifiée le 2026-11-25.)_
 
 ### Envoi et configuration
 
-- **R177** `[manuel]` `src/shared/mail/` envoie les mails en SMTP avec **nodemailer**. Variables (R20), toutes avec une valeur par défaut, aucune n'est un secret en développement : `SMTP_HOST` (`localhost`), `SMTP_PORT` (`1025`), `MAIL_FROM` (`Alternance Tracker <no-reply@alternance.local>`).
+- **R177** `[manuel]` Le port `Mailer` est dans `modules/notifications/application/` ; l'adaptateur `modules/notifications/infrastructure/smtp-mailer.ts` envoie les mails en SMTP avec **nodemailer**. _(Emplacement modifié le 2026-11-25 ; avant : `shared/mail/`.)_ Variables (R20), toutes avec une valeur par défaut, aucune n'est un secret en développement : `SMTP_HOST` (`localhost`), `SMTP_PORT` (`1025`), `MAIL_FROM` (`Alternance Tracker <no-reply@alternance.local>`).
 - **R178** `[manuel]` En développement, `docker compose up -d` démarre aussi **Mailpit** : un faux serveur mail qui garde tous les mails (SMTP sur le port 1025, boîte de réception lisible sur http://localhost:8025). Aucun mail ne part sur Internet.
 - **R179** `[test]` Les tests n'utilisent pas de vrai serveur SMTP : `buildApp` reçoit un faux expéditeur qui garde les mails en mémoire (comme `pingDatabase` pour R51).
+
+## 14. Clean architecture : domaine riche et tests sans base _(ajoutée le 2026-11-25, consigne du cours : à valider)_
+
+### Principe
+
+Les entités ne sont plus de simples lignes de la base : elles portent leurs règles. Le comportement de
+l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
+
+### Entités et objets valeur
+
+- **R180** `[test]` Une **entité** (`Company`, `User`, `Session`) est un objet **immuable** (`Readonly`) : on ne la crée et on ne la modifie qu'avec les fonctions de son fichier de domaine (`createCompany`, `updateCompany`, `registerUser`, `renameUser`, `openSession`…). Une modification renvoie une **nouvelle** entité, l'ancienne ne change pas.
+- **R181** `[test]` Chaque champ qui a une règle est un **objet valeur** défini une seule fois dans `domain/` avec un schéma Zod « marqué » (`.brand()`) : `CompanyName` (R61), `Website` (R63), `CompanySize` (R64), les textes facultatifs (R65), `Email` (R121, sans espaces et en minuscules), `UserName` (R121), `Password` (R121), `PasswordHash`. Les schémas d'entrée de `application/` réutilisent ces objets valeur : chaque limite n'est écrite qu'**une fois**.
+- **R182** `[test]` Une entité ne peut pas être construite avec une valeur non vérifiée : passer une simple chaîne (`'Acme'`) là où un `CompanyName` est attendu **ne compile pas** (vérifié par un test avec `@ts-expect-error` et par `pnpm typecheck`).
+- **R183** `[test]` L'**id** (uuid) et les dates `createdAt` / `updatedAt` d'une entité sont fixés par le domaine à sa création et à sa modification, avec deux ports de `shared/application/` : `IdGenerator` et `Clock`. La base ne fait qu'enregistrer ces valeurs. Un test qui donne une fausse horloge obtient exactement ses dates.
+- **R184** `[test]` Les règles d'une session sont dans l'entité `Session` du domaine : sa date d'expiration (`REFRESH_TOKEN_TTL_DAYS`, R125) et `isSessionExpired(session, now)` (R132).
+
+### Ports d'`identity` et de `notifications`
+
+- **R185** `[manuel]` `identity` déclare les ports `UserRepository`, `SessionRepository`, `PasswordHasher` (argon2id, R113, y compris la vérification « à vide » qui égalise le temps de réponse, R124) et `TokenGenerator` (jeton aléatoire de 32 octets et son empreinte SHA-256, R114). La signature de l'access token (JWT) et le cookie restent dans `interface/http/` : c'est la façon dont l'identité voyage en HTTP.
+- **R186** `[manuel]` Dans `notifications`, le texte des mails (R174) est écrit par les cas d'usage de `application/` ; ils reçoivent le port `Mailer` et `MAIL_FROM` par injection. Les écouteurs (`interface/events/`) relient chaque événement à son cas d'usage.
+- **R187** `[manuel]` `health` : le cas d'usage `checkHealth` reçoit le port `DatabasePing` (R50, R51). `buildApp({ pingDatabase })` continue de permettre aux tests de le remplacer.
+
+### Tests
+
+- **R188** `[test]` Chaque cas d'usage a au moins un test **unitaire sans base de données** : il reçoit des adaptateurs **en mémoire** (faux repository, fausse horloge, faux générateur d'ids, faux hasher…) rangés dans `test/fakes/`. Les noms de ces tests citent la règle métier vérifiée (ex. `R66`) et `R188`.
+- **R189** `[test]` Les tests HTTP existants (R15–R179) passent **sans changer ce qu'ils vérifient** : c'est la preuve que le passage en clean architecture n'a pas changé le comportement de l'API. Seuls leurs imports et les tests des règles d'architecture (`[lint]`) sont adaptés.
