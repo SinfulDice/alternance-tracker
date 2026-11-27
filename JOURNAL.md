@@ -24,3 +24,6 @@
 **Problèmes**
 
 - Course entre deux refresh simultanés : le nouveau jeton du gagnant survivait → vérification `exists` après l'insertion.
+
+## 2026-11-27
+- (résumé depuis le hub) Migré vers ~/projects (nouveaux CLAUDE.md et STATE.md).
