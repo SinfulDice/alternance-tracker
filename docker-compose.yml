@@ -3,6 +3,8 @@
 #   docker compose up -d                 -> starts PostgreSQL and Mailpit
 #   docker compose --profile api up -d   -> also runs the API in a container (dev mode)
 
+name: b3-backend-project
+
 services:
   postgres:
     image: postgres:17-alpine

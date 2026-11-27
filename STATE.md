@@ -1,5 +1,7 @@
 # État
 
+**Rendu : vendredi 4/12 avant 15 h 13** : lien du dépôt + README par mail (voir `consignes/rendu.md`).
+
 ## Où on en est
 
 - Branche `feat/course-pdfs` (partie de `feat/roles`) : tout le contenu des 5 PDF du cours est codé, testé et documenté. 256 tests verts.
@@ -16,3 +18,4 @@
 - Ajouter soi-même `ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `apps/api/.env.example` et `.env`.
 - Décisions en attente du SPEC section 12 (entreprise supprimée avec candidatures, évolutions de l'auth).
 - Préparer pour l'oral la justification de `kind` à la place de `statusCode`.
+- Branche `claude/vigilant-hypatia-g3t4j8` : module `offers` écrit avant l'auth, à adapter.
