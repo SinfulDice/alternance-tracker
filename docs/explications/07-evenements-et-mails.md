@@ -243,8 +243,17 @@ Toujours **à la fin**, une fois l'action complètement réussie (R171). Chemins
   direct.
 
 Et dans `modules/companies/application/use-cases/` : `create-company.ts:36`, `update-company.ts:40`,
-`delete-company.ts:22` (pour le flux en direct ; aucun mail). Pour la suppression, le cas d'usage relit
+`delete-company.ts:28` (pour le flux en direct ; aucun mail). Pour la suppression, le cas d'usage relit
 d'abord l'entreprise, pour pouvoir annoncer son nom.
+
+Et dans `modules/applications/application/use-cases/` : `change-status.ts:41` et `undo-status.ts:28`
+publient `application.status_changed` (R298) par une petite fonction commune, `publish-move.ts:6`, après
+l'enregistrement. Seul `realtime` l'écoute pour l'instant ; les relances et les statistiques (plus tard)
+l'écouteront sans qu'on touche à `applications`.
+
+**Core et contextes.** Le catalogue des événements et le bus sont dans `shared/` (le core) ; les
+contextes qui publient (`identity`, `companies`, `applications`) et ceux qui écoutent (`notifications`,
+`realtime`) ne s'importent jamais (R13). Voir `docs/architecture.md`, « Core et contextes ».
 
 Une action refusée (400, 401, 403, 409) lance son erreur **avant** d'arriver au `publish` : rien n'est
 annoncé. Un refresh normal et `logout` ne publient rien (R171) : renouveler un jeton n'est pas
@@ -256,7 +265,7 @@ annoncé. Un refresh normal et `logout` ne publient rien (R171) : renouveler un 
 registerNotifications(app, { mailer: options.mailer });
 ```
 
-(`app.ts:49`). Comme `pingDatabase`, le mailer est une **option** de `buildApp` : les tests passent un faux
+(`app.ts:54`). Comme `pingDatabase`, le mailer est une **option** de `buildApp` : les tests passent un faux
 mailer qui garde les mails dans un tableau. Sans option, la composition choisit (voir plus haut), pour
 qu'un test qui ne s'intéresse pas aux mails n'en envoie jamais un vrai.
 

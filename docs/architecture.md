@@ -59,6 +59,30 @@ apps/api/
     └── server.ts              # démarre le serveur
 ```
 
+### Core et contextes
+
+Le vocabulaire du cours, appliqué au projet :
+
+| Notion du cours                  | Dans le code                       | Contenu                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Core** (noyau partagé)         | `apps/api/src/shared/`             | ce que tous les contextes partagent et qui ne dépend d'aucun : erreurs métier (`domain/errors.ts`), catalogue des permissions (`domain/permissions.ts`), **catalogue des événements** et ports `EventPublisher` / `EventSubscriber` (`application/events.ts`), ports `Clock` / `IdGenerator`, bus d'événements, Prisma, plomberie HTTP (erreurs, `{ data, meta }`, JWT, OpenAPI) |
+| **Contextes** (bounded contexts) | `apps/api/src/modules/<contexte>/` | un sous-domaine métier chacun, avec ses 4 couches : `identity`, `companies` (+ contacts), `offers`, `applications`, `notifications`, `realtime`, `health`                                                                                                                                                                                                                        |
+| Assemblage                       | `apps/api/src/app.ts`              | le seul endroit qui connaît tous les contextes                                                                                                                                                                                                                                                                                                                                   |
+
+Trois règles, vérifiées par ESLint (`shared/lint-rules.test.ts`) :
+
+1. **Le core ne connaît aucun contexte** : `shared/` n'importe jamais `modules/`.
+2. **Un contexte n'importe jamais un autre contexte** (R13).
+3. Deux contextes ne se parlent que de deux façons, toutes deux **définies dans le core** ou **branchées
+   par `app.ts`** :
+   - **événements** : un contexte publie (`applications` → `application.status_changed`), d'autres
+     écoutent (`notifications` envoie un mail, `realtime` pousse au navigateur). Le catalogue et le bus
+     sont dans le core : l'émetteur ne sait pas qui écoute ;
+   - **ports** (R202) : un contexte déclare ce dont il a besoin (`CompanyLookup` dans `offers`), un autre
+     le fournit (`companies.lookups`), `app.ts` branche.
+
+Le dossier s'appelle `shared/` et non `core/` pour une raison d'historique : le rôle est le même.
+
 ### Règles d'architecture (la plupart vérifiées par ESLint, `eslint.config.mjs`, testées dans `shared/lint-rules.test.ts`)
 
 - **Règle des dépendances** (R12) : `domain` n'importe que `domain` ; `application` n'importe ni

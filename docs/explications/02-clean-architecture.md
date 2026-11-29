@@ -266,7 +266,11 @@ composition** de toute l'API (R13, R18).
 7. le controller envoie { data, meta } (201)        shared/interface/http/responses.ts:33
 ```
 
-## `shared/` : ce qui sert à plusieurs modules
+## `shared/` : le core, ce qui sert à plusieurs contextes
+
+Dans le vocabulaire du cours, `shared/` est le **core** (noyau partagé) et chaque module est un
+**contexte** (un sous-domaine métier). Le core ne connaît aucun contexte ; les contextes ne se connaissent
+pas entre eux. Le tableau complet est dans `docs/architecture.md`, « Core et contextes ».
 
 Rangé avec les mêmes couches :
 
@@ -290,8 +294,11 @@ même date, et on sait exactement ce que vaudront `createdAt` et `updatedAt`.
 ## Les règles entre modules (R13, R173)
 
 - Un module n'importe **jamais** un fichier d'un autre module, et `shared/` n'importe jamais un module.
-  Seul `app.ts` les assemble. Quand `offers` aura besoin de vérifier qu'une entreprise existe, il
-  déclarera son propre port (« trouver une entreprise »), et `app.ts` le branchera sur `companies`.
+  Seul `app.ts` les assemble. `offers` vérifie qu'une entreprise existe par son propre port
+  (`CompanyLookup`), que `app.ts` branche sur `companies` (document 11).
+- Les événements sont l'autre chemin : le **catalogue** (`shared/application/events.ts`) et le bus sont
+  dans le core ; `identity`, `companies`, `applications` publient ; `notifications` et `realtime`
+  écoutent. Personne ne sait qui est en face : c'est la « séparation entre le core et les contextes ».
 - Personne n'importe `notifications` : il réagit aux événements (document 7).
 
 ## Les autres modules en bref
