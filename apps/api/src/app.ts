@@ -1,3 +1,5 @@
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { applicationsModule } from './modules/applications/applications.module.js';
 import { companiesModule } from './modules/companies/companies.module.js';
@@ -45,6 +47,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   });
 
   registerErrorHandling(app);
+  registerApiDocs(app);
   registerAuth(app, { secret: config.JWT_SECRET, accessTokenTtl: config.JWT_ACCESS_TTL });
   // Mails react to events (SPEC section 13). No route: the only link to the
   // other modules is the event bus. While testing, nothing is sent by default.
@@ -89,6 +92,41 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   );
 
   return app;
+}
+
+/**
+ * SPEC section 18: the OpenAPI document (`/api/v1/docs/json`) and Swagger UI
+ * (`/api/v1/docs`), built from the `describeRoute(...)` of each route.
+ * Registered BEFORE the routes: `@fastify/swagger` collects them as they are added.
+ */
+function registerApiDocs(app: FastifyInstance): void {
+  // SPEC R333: the route schemas only document. Fastify would otherwise validate
+  // the input with them (with its own error format) and filter the output.
+  // The use cases validate (R38), the presenters shape the output (R36).
+  app.setValidatorCompiler(() => () => true);
+  app.setSerializerCompiler(() => (data) => JSON.stringify(data));
+
+  app.register(swagger, {
+    openapi: {
+      openapi: '3.1.0',
+      info: {
+        title: 'Internship tracker API',
+        version: '1.0.0',
+        description:
+          'Track an apprenticeship search: companies, contacts, offers, applications. ' +
+          'Log in with `POST /auth/login`, then click "Authorize" and paste the `accessToken`.',
+      },
+      components: {
+        securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
+      },
+    },
+    // A module mounted under a prefix declares `/`: show `/api/v1/offers`, not `/api/v1/offers/`.
+    transform: ({ schema, url }) => ({
+      schema,
+      url: url.length > 1 ? url.replace(/\/$/, '') : url,
+    }),
+  });
+  app.register(swaggerUi, { routePrefix: '/api/v1/docs' });
 }
 
 /**

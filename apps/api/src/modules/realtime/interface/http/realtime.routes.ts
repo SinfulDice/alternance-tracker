@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { currentActor } from '../../../../shared/interface/http/auth.js';
+import { describeStream } from '../../../../shared/interface/http/openapi.js';
 import type { WatchEvents } from '../../application/use-cases/watch-events.js';
 import { SSE_PING, sseMessage } from './sse.js';
 
@@ -27,7 +28,13 @@ export function realtimeRoutes(watchEvents: WatchEvents, options: RealtimeRouteO
       for (const close of openStreams) close();
     });
 
-    app.get('/', async (request: FastifyRequest, reply: FastifyReply) => {
+    const doc = describeStream({
+      tag: 'events',
+      summary: 'Live stream of my events (Server-Sent Events)',
+      description: 'Swagger UI cannot display a stream: use `curl -N` or the web console.',
+      errors: [403],
+    });
+    app.get('/', doc, async (request: FastifyRequest, reply: FastifyReply) => {
       reply.hijack(); // from now on, we write the response ourselves
       const raw = reply.raw;
       raw.writeHead(200, {

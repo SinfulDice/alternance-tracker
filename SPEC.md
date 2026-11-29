@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. Section 15 (cœur métier) : **lot v1 validé le 2026-11-29** (voir le début de la section), le reste « plus tard ». (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. Section 15 (cœur métier) : **lot v1 validé le 2026-11-29** (voir le début de la section), le reste « plus tard ». Section 18 (Swagger), R105 et R297 (console étendue) **écrites le 2026-11-29 à la demande de l'auteur : à relire**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -210,6 +210,10 @@ jamais renvoyée au client**.
   - **Santé** : un bouton `GET /health`.
   - **Compte** : inscription, connexion, déconnexion, `GET /me`, `PATCH /me` (nom). En haut, l'état : « connecté en tant que … » ou « déconnecté ».
   - **Entreprises** : liste paginée (`page`, `limit`, `city`, `q`) affichée en tableau, création et modification (tous les champs de R61 à R65 ; un champ laissé vide n'est pas envoyé à la création, et vaut `null` à la modification), suppression.
+  - **Contacts** _(ajouté le 2026-11-29, R297)_ : pour une entreprise choisie par son id, la liste de ses contacts, la création (tous les champs de R210) et la suppression.
+  - **Offres** _(ajouté le 2026-11-29, R297)_ : liste paginée (`companyId`, `q`, `closed`) en tableau, création (tous les champs de R221), « clôturer / rouvrir » (`PATCH closed`), suppression.
+  - **Candidatures** _(ajouté le 2026-11-29, R297)_ : liste paginée (`status`, `companyId`) en tableau, création (entreprise, offre, contact, canal, notes), et pour une candidature choisie : changement de statut (seuls les statuts permis par R241 sont proposés, avec un commentaire), « Annuler le dernier changement » (R246), historique, suppression.
+  - **Documentation** _(ajouté le 2026-11-29)_ : un lien vers la documentation Swagger (R331).
   - **Mails** : un lien vers Mailpit (http://localhost:8025).
 - **R106** `[manuel]` Une erreur de l'API s'affiche à côté du formulaire concerné : `code`, `message`, et les codes de `fields` sous leur champ (`too_small`…, la console ne les traduit pas).
 - **R107** `[manuel]` La console passe par le proxy de Vite (`/api` → `http://localhost:3000`) : même origine pour le navigateur, donc pas de CORS à configurer dans l'API.
@@ -483,7 +487,7 @@ Le reste (marqué **⚠ CHOIX**) est proposé par Claude.
 ### Seed et console
 
 - **R296** `[manuel]` Le seed ajoute au compte de démo : 3 contacts, 4 offres, 5 candidatures à des statuts différents (avec leur historique), 2 entretiens et 3 relances. Aucun document. Aucun mail (R176). Le relancer ne crée pas de doublons.
-- **R297** `[manuel]` **⚠ CHOIX** La console web (section 10) n'est pas étendue dans ce lot : les nouvelles routes se testent avec les tests et `curl`.
+- **R297** `[manuel]` La console web (section 10) couvre aussi ce lot (voir R105). _(Modifiée le 2026-11-29 à la demande de l'auteur : la console n'était pas étendue ; elle l'est, pour que le produit soit utilisable en démonstration. À relire.)_
 
 ## 16. Rôles et permissions par bits _(consigne du cours, validée le 2026-11-25)_
 
@@ -634,3 +638,17 @@ cas d'usage ──publish──▶ bus ──▶ module realtime (filtre : cet u
 - **R326** `[test]` Quand le client se déconnecte, l'écoute du bus est retirée (pas de fuite de mémoire). Quand l'API s'arrête, tous les flux ouverts sont fermés proprement.
 - **R327** `[lint]` Architecture : un module `realtime`. Le choix des événements transmis et de leur `data` est une fonction pure de `application/` (`live-events.ts` : elle lit le catalogue des événements, qui est un type de l'application, donc elle ne peut pas être dans `domain/`, R12) ; le cas d'usage `watchEvents(actor, stream, onError)` s'abonne au bus par le port `EventSubscriber` et filtre sur l'acteur ; seule la route (`interface/http/`) connaît Fastify et le format SSE. Aucun module n'importe `realtime` (R13) : il est branché dans `app.ts`.
 - **R328** `[test]` Console web (section 10), nouvelle section **Événements en direct** : boutons « Écouter » / « Arrêter » et la liste des messages reçus (heure, nom, `data`). **⚠ CHOIX** Elle lit le flux avec `fetch` et non avec `EventSource` (l'outil montré dans le cours) : `EventSource` ne sait pas envoyer l'en-tête `Authorization`, et l'access token n'est pas dans un cookie (R103). Si l'ouverture répond 401 `INVALID_ACCESS_TOKEN`, la console fait un refresh (R104) et réessaie une fois. Le découpage des messages SSE est une fonction testée (`parseSse`).
+
+## 18. Documentation de l'API : OpenAPI et Swagger _(ajoutée le 2026-11-29 à la demande de l'auteur, grille de notation « doc/readme/swagger » : à relire)_
+
+### Principe
+
+La documentation des routes est **générée depuis le code** : les schémas Zod qui valident déjà les entrées (cas d'usage) et décrivent les réponses (tests) produisent un document **OpenAPI 3.1**, affiché par **Swagger UI**. Une seule source : la doc ne peut pas mentir sur un champ.
+
+### Règles
+
+- **R330** `[test]` `GET /api/v1/docs/json` (public, R140) renvoie le document OpenAPI 3.1 de l'API : **toutes** les routes de l'API y sont, sauf la documentation elle-même. Chaque route a un `tag` (son module), un résumé, et les codes de réponse possibles.
+- **R331** `[test]` `GET /api/v1/docs` (public) affiche Swagger UI. On peut s'y connecter (bouton « Authorize », schéma `bearer`) et appeler les routes protégées.
+- **R332** `[test]` Les corps, paramètres et query de chaque route sont décrits par **le même schéma Zod** que celui du cas d'usage (`z.toJSONSchema`) ; les réponses par le schéma de réponse du module, dans l'enveloppe `{ data, meta }` (R36), et les erreurs par `{ code, message, fields?, details? }` (R27). Les routes protégées déclarent la sécurité `bearer`.
+- **R333** `[test]` **⚠ CHOIX** Les schémas servent **uniquement à la documentation** : Fastify ne valide ni ne sérialise avec eux. La validation reste dans les cas d'usage (R38) et les réponses restent identiques (formats R27, R36 inchangés, codes `fields` inchangés). Raison : une seule validation, au même endroit, avec nos propres codes d'erreur.
+- **R334** `[lint]` La description d'une route est déclarée **à côté de la route**, dans `interface/http/` de son module (`<module>.routes.ts`), avec une fonction partagée `describe…` de `shared/interface/http/openapi.ts`. Ni `domain/` ni `application/` ne connaissent OpenAPI.
