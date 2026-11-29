@@ -5,7 +5,7 @@ entretiens, relances, documents et statistiques.
 
 Projet de cours de backend (B3), destiné à devenir un outil personnel.
 **État** : authentification (JWT), rôles et permissions, entreprises et contacts, offres, candidatures
-avec machine à états, historique et annulation, mails (Mailpit), flux en direct (SSE).
+avec machine à états, historique et annulation, mails (Mailpit), flux en direct (SSE), documentation Swagger.
 
 ## Démarrer
 
@@ -30,6 +30,7 @@ TOKEN=$(curl -s -X POST http://localhost:3000/api/v1/auth/login -H 'content-type
 curl -H "authorization: Bearer $TOKEN" http://localhost:3000/api/v1/applications
 ```
 
+Documentation des routes (Swagger) : http://localhost:3000/api/v1/docs.
 Console de test de l'API : `pnpm dev:web`, puis http://localhost:5173. Mails : http://localhost:8025.
 
 ## Vérifier

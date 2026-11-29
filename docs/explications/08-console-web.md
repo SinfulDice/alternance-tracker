@@ -13,8 +13,9 @@ pnpm dev:web           # la console : http://localhost:5173
 ## Ce que tu vois
 
 - À gauche, les formulaires : **Santé**, **Compte** (inscription, connexion, profil, refresh, logout),
-  **Entreprises** (liste filtrée, création, modification, suppression), **Événements en direct** (R328,
-  document 10) et un lien vers **Mailpit**.
+  **Entreprises** (liste filtrée, création, modification, suppression), **Contacts**, **Offres**,
+  **Candidatures** (statut, annulation, historique ; R105, R297), **Événements en direct** (R328,
+  document 10), et des liens vers **Swagger** (R331) et **Mailpit**.
 - À droite, la **dernière réponse brute** de l'API : méthode, URL, statut, et le JSON exactement comme
   l'API l'a envoyé (R102). Elle reste visible quand tu fais défiler la page.
 - En haut, « Connecté en tant que … » ou « Déconnecté ».
@@ -42,6 +43,7 @@ apps/web/src/
 ├── main.tsx                   ← démarre React, charge layout.css
 ├── App.tsx                    ← la page : état (dernière réponse, utilisateur), sections
 ├── api/
+│   ├── statuses.ts            ← le tableau des passages de statut (copie de R241) + son test
 │   ├── client.ts              ← LA porte vers l'API (jeton, refresh automatique, listen)
 │   ├── client.test.ts         ← ses tests (R102 à R104, R328)
 │   ├── sse.ts                 ← parseSse : découpe le texte du flux en messages
@@ -51,6 +53,10 @@ apps/web/src/
 │   ├── HealthSection.tsx
 │   ├── AccountSection.tsx
 │   ├── CompaniesSection.tsx
+│   ├── CompanyPicker.tsx      ← menu « entreprise » chargé à la demande (pas d'uuid à taper)
+│   ├── ContactsSection.tsx
+│   ├── OffersSection.tsx
+│   ├── ApplicationsSection.tsx
 │   ├── LiveEventsSection.tsx  ← Écouter / Arrêter le flux en direct (document 10)
 │   └── LastResponse.tsx
 └── layout.css                 ← mise en page seulement
@@ -195,6 +201,27 @@ ses erreurs (R106), avec les petits composants de `ui.tsx` :
 - `const formElement = event.currentTarget` (`:165`) est gardé **avant** le `await` : une fois l'événement
   terminé, React vide `event.currentTarget`. Il sert à vider le formulaire après une création réussie.
 
+**Contacts, offres, candidatures** (ajoutés le 2026-11-29) reprennent la même recette, avec deux aides de
+`ui.tsx` : `bodyFrom` (`ui.tsx:63`), la règle « vide = absent à la création, `null` à la modification »
+écrite une seule fois, et `<Choices>` (`:78`), un menu pour les listes fermées (`contractType`, `channel`…).
+
+- `CompanyPicker.tsx` : un `<select name="companyId">` rempli par `GET /companies?limit=100` quand on clique
+  « Charger les entreprises » (`:27`). Il prévient la section (`onLoaded`, `:32`) : les tableaux affichent
+  alors le **nom** de l'entreprise au lieu de son id.
+- `ApplicationsSection.tsx` :
+  - `ApplicationForm` (`:292`) : choisir l'entreprise charge **ses** offres ouvertes et **ses** contacts
+    (`companyChosen`, `:305`). On ne peut donc pas choisir l'offre d'une autre entreprise (l'API la
+    refuserait de toute façon, R231).
+  - `SelectedApplication` (`:168`) : le menu « Nouveau statut » ne propose que les passages permis
+    (`nextStatuses`, `:186`, depuis `api/statuses.ts`). La `key={application.status}` (`:226`) recrée le
+    formulaire après chaque changement, donc le menu se met à jour. Changer et annuler renvoient tous deux
+    la candidature à jour : `afterMove` (`:194`) la remet dans le tableau et recharge l'historique s'il est
+    ouvert.
+  - `changed` (`:70`) remonte la candidature modifiée en tête du tableau, comme l'API la trie (R234).
+- **Le tableau des statuts est recopié** dans `api/statuses.ts` : c'est une duplication assumée. La console
+  s'en sert seulement pour proposer les bons choix ; l'API reste juge (un passage refusé répond toujours
+  409, affiché tel quel). Si R241 change, il faut changer les deux.
+
 ## Les tests
 
 `client.test.ts` teste le client **seul**, avec un faux `fetch` qui répond comme l'API et note chaque
@@ -206,6 +233,8 @@ requête. 12 tests :
   `localStorage` par un espion. `restoreSession` récupère un jeton, et le logout l'oublie.
 - **R104** : le refresh puis la requête rejouée, le refresh raté, un seul essai, pas de refresh pour un
   autre 401, et **un seul refresh** pour deux requêtes expirées en même temps.
+
+`statuses.test.ts` vérifie le menu des statuts (R105, R240, R241).
 
 Le reste (l'affichage, les formulaires) est vérifié à la main dans un vrai navigateur, avec Playwright :
 un parcours de 17 étapes, plus des captures en ordinateur et en mobile (pas de défilement horizontal).
@@ -220,3 +249,8 @@ droite disparaissait au défilement.
   console le récupère grâce au cookie httpOnly. »
 - « Quand le jeton expire, le client fait un refresh puis rejoue la requête. Un seul refresh à la fois, sinon
   la rotation du refresh token déconnecterait l'utilisateur. »
+
+Le 2026-11-29, un second parcours Playwright a testé les nouvelles sections : inscription, entreprise,
+contact, offre (date du jour de publication), candidature liée à l'offre et au contact, `draft → sent`
+avec commentaire, historique, annulation, seconde annulation (409 `NOTHING_TO_UNDO`), suppression d'une
+offre utilisée (409 `OFFER_IN_USE`), clôture d'une offre.

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiCall, createApiClient } from './api/client';
 import { AccountSection } from './sections/AccountSection';
+import { ApplicationsSection } from './sections/ApplicationsSection';
 import { CompaniesSection } from './sections/CompaniesSection';
+import { ContactsSection } from './sections/ContactsSection';
 import { HealthSection } from './sections/HealthSection';
 import { LastResponse } from './sections/LastResponse';
 import { LiveEventsSection } from './sections/LiveEventsSection';
+import { OffersSection } from './sections/OffersSection';
 import { dataOf, ok, type Run } from './ui';
 
 /**
@@ -86,7 +89,19 @@ export function App() {
           {/* A new `key` per user rebuilds the section empty: after a logout, or when
               someone else logs in, the previous account's companies are not shown. */}
           <CompaniesSection key={user?.id ?? 'logged-out'} run={run} />
+          <ContactsSection key={`contacts-${user?.id ?? 'logged-out'}`} run={run} />
+          <OffersSection key={`offers-${user?.id ?? 'logged-out'}`} run={run} />
+          <ApplicationsSection key={`applications-${user?.id ?? 'logged-out'}`} run={run} />
           <LiveEventsSection key={`live-${user?.id ?? 'logged-out'}`} listen={client.listen} />
+          <section>
+            <h2>Documentation</h2>
+            <p>
+              Toutes les routes, leurs champs et leurs réponses (Swagger, SPEC R331) :{' '}
+              <a href="/api/v1/docs" target="_blank" rel="noreferrer">
+                /api/v1/docs
+              </a>
+            </p>
+          </section>
           <section>
             <h2>Mails</h2>
             <p>

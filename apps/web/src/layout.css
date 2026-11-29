@@ -87,3 +87,9 @@ td {
     position: static;
   }
 }
+
+/* The company menu and its "load" button on one line. */
+.picker {
+  display: inline-flex;
+  gap: 8px;
+}

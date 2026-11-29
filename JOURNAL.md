@@ -41,6 +41,11 @@
   - seed : 3 contacts, 4 offres, 5 candidatures avec historique pour le compte démo (R296).
 - Docs : explication 11 (cœur métier), README des modules et README racine, `domain.md`, `architecture.md`, `roadmap.md`.
 - 331 tests verts (313 API + 18 console), lint et typecheck propres, routes vérifiées avec `curl`.
+- Lu la grille de notation (`~/Downloads/Feuille_de_notation.png`), puis comblé les manques :
+  - Swagger / OpenAPI généré depuis les schémas Zod (`/api/v1/docs`, SPEC section 18) ;
+  - « core / contextes » nommés dans `architecture.md` et les explications 02 et 07 (sans renommer `shared/`) ;
+  - console : sections Contacts, Offres, Candidatures (statut, annulation, historique), lien Swagger (R105, R297 modifiées).
+- 340 tests verts (320 API + 20 console), parcours de la console testé avec Playwright.
 
 **Décisions**
 
@@ -48,3 +53,5 @@
 - Historique trié par une colonne `seq` auto-incrémentée, pas par date.
 - `publishedAt` stocké en `date`, renvoyé comme texte `YYYY-MM-DD` (pas de décalage de fuseau).
 - Les trailers `Co-Authored-By` déjà présents dans `main` sont laissés (pas de réécriture d'historique).
+- Swagger : les schémas des routes documentent seulement (validateur et sérialiseur de Fastify neutralisés), la validation reste dans les cas d'usage (R333).
+- Core / contextes : version légère (documentation), pas de renommage de dossiers à 5 jours du rendu.

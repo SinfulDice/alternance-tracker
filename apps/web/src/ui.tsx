@@ -55,3 +55,45 @@ export function ok(call: ApiCall): boolean {
 export function dataOf<T>(call: ApiCall): T {
   return (call.body as { data: T }).data;
 }
+
+/**
+ * A JSON body from a form (R105): an empty field is left out of a creation,
+ * and is `null` (= erase it) in a modification (`forUpdate`).
+ */
+export function bodyFrom(
+  form: FormData,
+  fields: readonly string[],
+  forUpdate = false,
+): Record<string, string | null> {
+  const body: Record<string, string | null> = {};
+  for (const field of fields) {
+    const value = String(form.get(field) ?? '').trim();
+    if (value !== '') body[field] = value;
+    else if (forUpdate) body[field] = null;
+  }
+  return body;
+}
+
+/** A `<select>` of the values of a closed list, with "(aucun)" first. */
+export function Choices({
+  name,
+  values,
+  defaultValue = '',
+  empty = '(aucun)',
+}: {
+  name: string;
+  values: readonly string[];
+  defaultValue?: string;
+  empty?: string;
+}) {
+  return (
+    <select name={name} defaultValue={defaultValue}>
+      <option value="">{empty}</option>
+      {values.map((value) => (
+        <option key={value} value={value}>
+          {value}
+        </option>
+      ))}
+    </select>
+  );
+}

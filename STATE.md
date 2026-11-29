@@ -4,20 +4,20 @@
 
 ## Où on en est
 
-- `main` (local) contient tout le contenu des 5 PDF du cours (auth, rôles, mails, SSE).
-- Branche `feat/core-domain` : lot v1 du cœur métier (contacts, offres, candidatures avec machine à états). 331 tests verts. Pas encore fusionnée.
+- `main` (local) = lot v1 du cœur métier + Swagger + console complète. Branche de travail `feat/core-domain`, au même point. 340 tests verts.
+- Grille de notation lue : Swagger, « core / contextes » et console ajoutés pour viser le maximum.
 - Rien n'est poussé.
 
 ## Prochaine étape
 
-1. Relire `docs/explications/11-coeur-metier.md` et tester les nouvelles routes dans la console (`pnpm dev:web`).
-2. Fusionner `feat/core-domain` dans `main`, puis pousser (sur demande).
-3. Ajouter les sections offres / candidatures à la console de test (`apps/web`).
-4. Selon le temps avant le rendu : entretiens (R250+) et passage automatique à `interview` (R248).
+1. Relire les règles « à relire » du SPEC : section 18 (Swagger), R105 et R297 (console), choix ⚠ de R241.
+2. Essayer `http://localhost:3000/api/v1/docs` et la console (`pnpm dev:web`) ; préparer la démo de l'oral.
+3. Pousser (sur demande) avant vendredi, puis envoyer le lien + README (`consignes/rendu.md`).
+4. S'il reste du temps : entretiens (R250+) et passage automatique à `interview` (R248).
 
 ## Problèmes ouverts
 
 - Ajouter soi-même `ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `apps/api/.env.example` et `.env`.
-- Choix marqué ⚠ dans R241 : `no_response` peut repartir vers `viewed`, `interview` ou `rejected` (réponse tardive). À confirmer.
-- Préparer pour l'oral la justification de `kind` à la place de `statusCode`.
-- Branche `claude/vigilant-hypatia-g3t4j8` : ancien module `offers`, remplacé par `feat/core-domain` ; à supprimer.
+- Choix ⚠ de R241 : `no_response` peut repartir vers `viewed`, `interview` ou `rejected`. À confirmer.
+- Préparer pour l'oral : `kind` à la place de `statusCode`, `shared/` = core, pourquoi Fastify ne valide pas avec les schémas Swagger.
+- Branche `claude/vigilant-hypatia-g3t4j8` : ancien module `offers`, remplacée ; à supprimer.
