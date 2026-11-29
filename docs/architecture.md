@@ -44,7 +44,9 @@ apps/api/
     │   ├── identity/          # ✅ comptes, sessions, JWT (access + refresh), /me, rôles, /admin/users
     │   ├── notifications/     # ✅ mails en réaction aux événements (pas de route), port Mailer
     │   ├── realtime/          # ✅ GET /events : flux SSE des événements de l'utilisateur (pas de table)
-    │   ├── offers/ applications/ interviews/ reminders/ documents/ insights/   # README seulement
+    │   ├── offers/            # ✅ offres d'alternance, liées à une entreprise par un port
+    │   ├── applications/      # ✅ candidatures, machine à états, historique, annulation
+    │   ├── interviews/ reminders/ documents/ insights/   # README seulement (plus tard)
     ├── shared/
     │   ├── domain/            # errors.ts : DomainError + kind (validation, unauthorized, forbidden, not_found,
     │   │                      #   conflict, unavailable) ; permissions.ts : catalogue unique (bigint), Actor, requirePermission
@@ -116,6 +118,12 @@ apps/api/
   `{ userId, permissions }` dans `request.actor`. Chaque cas d'usage protégé reçoit l'acteur en premier
   argument et commence par `requirePermission(actor, PERMISSIONS.X)` (403 `PERMISSION_DENIED`), **avant**
   `parseInput`. Aucune route publique ne donne de rôle ; le premier admin vient du seed.
+- **Ports entre modules** (R202) : un module qui a besoin d'un autre déclare un port dans son
+  `application/` (`CompanyLookup` dans `offers` ; `CompanyLookup`, `OfferLookup`, `ContactLookup` dans
+  `applications`). Le module fournisseur expose des `lookups` dans son `*.module.ts`, et `app.ts` les branche.
+- **Suppression refusée** (R212, R213, R223) : la clé étrangère est `onDelete: NoAction` ; l'adaptateur
+  reconnaît `P2003` (`isForeignKeyViolation`) et renvoie une valeur (`COMPANY_IN_USE`…), le cas d'usage
+  lance le 409. `Cascade` pour ce qui disparaît avec son parent (contacts, historique).
 - **Isolation** (R150-R153) : chaque table métier a un `userId`. Le controller lit `currentActor(request)`,
   le passe au cas d'usage, et **chaque requête de l'adaptateur filtre sur `userId`**. La donnée d'un autre
   utilisateur donne 404, jamais 403.

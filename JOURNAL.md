@@ -28,3 +28,23 @@
 ## 2026-11-27
 
 - (résumé depuis le hub) Migré vers ~/projects (nouveaux CLAUDE.md et STATE.md).
+
+## 2026-11-29
+
+- Vérification complète (lint, typecheck, tests, `curl`), puis fusion de `feat/roles` et `feat/course-pdfs` dans `main` (local).
+- SPEC section 15 validée en lot v1 réduit : contacts, offres, candidatures. Plus tard : entretiens, relances, documents, statistiques, passages automatiques.
+- Branche `feat/core-domain` :
+  - permissions par module (R205) : 4 nouveaux bits, rôles 161 / 487 / 511, migration qui convertit les comptes existants ;
+  - contacts dans `companies` ; modules `offers` et `applications` (machine à états, historique, annulation) ;
+  - ports entre modules branchés dans `app.ts` ; suppressions « en cours d'usage » refusées par les clés étrangères (409 `*_IN_USE`) ;
+  - événement `application.status_changed` transmis au flux en direct (R298) ;
+  - seed : 3 contacts, 4 offres, 5 candidatures avec historique pour le compte démo (R296).
+- Docs : explication 11 (cœur métier), README des modules et README racine, `domain.md`, `architecture.md`, `roadmap.md`.
+- 331 tests verts (313 API + 18 console), lint et typecheck propres, routes vérifiées avec `curl`.
+
+**Décisions**
+
+- `NoAction` plutôt que `Restrict` sur les clés étrangères « en cours d'usage » : la suppression d'un utilisateur cascade encore.
+- Historique trié par une colonne `seq` auto-incrémentée, pas par date.
+- `publishedAt` stocké en `date`, renvoyé comme texte `YYYY-MM-DD` (pas de décalage de fuseau).
+- Les trailers `Co-Authored-By` déjà présents dans `main` sont laissés (pas de réécriture d'historique).

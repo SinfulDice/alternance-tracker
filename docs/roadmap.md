@@ -13,15 +13,14 @@ après. Rien de ce qui est sous « À venir » n'est codé.
       token en cookie httpOnly), chaque entreprise porte un `userId`, isolation stricte. Faite plus tôt que
       prévu, à la demande du cours : les modules suivants naissent donc directement avec leur `userId`.
 
+- [x] **Cœur métier, lot v1** (2026-11-29, SPEC section 15) : contacts, `offers`, `applications` avec la
+      machine à états, l'historique et l'annulation ; ports entre modules (R202) ; permissions par module (R205).
+
 ## À venir : le cœur (cours)
 
-1. **CRUD des autres modules**, en copiant `companies` : `offers`, puis `applications`, `interviews`,
-   `reminders`, `documents`. Ajouter `Contact` dans `companies`.
-2. **Relations entre modules** : une offre appartient à une entreprise, une candidature vise une
-   entreprise. Un module ne connaît jamais l'autre (R13) : il déclare un _port_
-   (« trouver une entreprise »), et `app.ts` le branche sur les cas d'usage de `companies`.
-3. **Machine à états** sur le statut des candidatures, avec l'historique (`StatusHistory`).
-   Voir `docs/domain.md`.
+1. **CRUD des autres modules** : `interviews`, `reminders`, `documents` (SPEC section 15, « plus tard »).
+2. ~~Relations entre modules~~ : faites (ports `CompanyLookup`, `OfferLookup`, `ContactLookup`).
+3. ~~Machine à états~~ : faite. Restent les passages automatiques (R248, R249).
 4. ~~Authentification et multi-utilisateurs~~ : faite (voir « Fait »). Chaque nouveau module ajoute un
    `userId` à sa table et filtre dessus dans son adaptateur Prisma, comme `companies`.
 5. **Statistiques** (`insights`), en lecture seule.
@@ -29,8 +28,8 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 ## À venir : l'automatisation
 
 6. ~~**Bus d'événements interne** (`shared/infrastructure/events`)~~ : fait le 2026-11-18, avec les premiers mails
-   (module `notifications` : bienvenue, nouvelle connexion, profil modifié). Reste à publier
-   `application.status_changed` quand le module `applications` existera.
+   (module `notifications` : bienvenue, nouvelle connexion, profil modifié). `application.status_changed`
+   est publié depuis le 2026-11-29.
 7. **Relances automatiques** par tâches planifiées (`src/jobs`).
 8. **Récap quotidien** par Discord ou email.
 9. **Export calendrier** `.ics` des entretiens et relances.

@@ -45,7 +45,18 @@ section 5). Sans jeton : 401 `INVALID_ACCESS_TOKEN`. Un nom déjà pris : 409 `C
 `company.updated`, `company.deleted` (`{ userId, companyId, name }`), envoyés au flux en direct du
 module `realtime`. Aucun mail.
 
-## Plus tard
+## Contacts (SPEC R210–R213)
 
-- Entité `Contact` (personne dans une entreprise) : `GET/POST /companies/:id/contacts`, `PATCH/DELETE /contacts/:id`.
-- Décider quoi faire à la suppression d'une entreprise qui a des candidatures (SPEC, section 12).
+Une personne dans une entreprise (`domain/contact.ts`). Mêmes permissions que les entreprises.
+
+| Méthode  | URL                       | Réponse                                                  |
+| -------- | ------------------------- | -------------------------------------------------------- |
+| `GET`    | `/companies/:id/contacts` | 200, liste paginée, triée par nom puis prénom            |
+| `POST`   | `/companies/:id/contacts` | 201, ou 400 / 404 `COMPANY_NOT_FOUND`                    |
+| `GET`    | `/contacts/:id`           | 200, ou 404 `CONTACT_NOT_FOUND`                          |
+| `PATCH`  | `/contacts/:id`           | 200 (ne change jamais d'entreprise)                      |
+| `DELETE` | `/contacts/:id`           | 200, ou 409 `CONTACT_IN_USE` (nommé sur une candidature) |
+
+Supprimer une entreprise qui a des offres ou des candidatures : 409 `COMPANY_IN_USE`. Sinon ses
+contacts partent avec elle. Le module expose des `lookups` (`companyExists`, `companyOfContact`) pour
+`offers` et `applications`.

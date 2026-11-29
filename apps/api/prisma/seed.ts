@@ -1,7 +1,20 @@
 import { z } from 'zod';
-import { createCompanySchema } from '../src/modules/companies/application/companies.schemas.js';
+import { createApplicationSchema } from '../src/modules/applications/application/applications.schemas.js';
+import {
+  changeStatus,
+  createApplication,
+  type ApplicationStatus,
+  type StatusMove,
+} from '../src/modules/applications/domain/application.js';
+import { prismaApplicationRepository } from '../src/modules/applications/infrastructure/prisma-application.repository.js';
+import {
+  createCompanySchema,
+  createContactSchema,
+} from '../src/modules/companies/application/companies.schemas.js';
 import { createCompany } from '../src/modules/companies/domain/company.js';
+import { createContact } from '../src/modules/companies/domain/contact.js';
 import { prismaCompanyRepository } from '../src/modules/companies/infrastructure/prisma-company.repository.js';
+import { prismaContactRepository } from '../src/modules/companies/infrastructure/prisma-contact.repository.js';
 import { DUPLICATE_EMAIL } from '../src/modules/identity/application/user.repository.js';
 import { ROLES } from '../src/modules/identity/domain/role.js';
 import {
@@ -14,7 +27,10 @@ import {
 } from '../src/modules/identity/domain/user.js';
 import { argon2PasswordHasher } from '../src/modules/identity/infrastructure/argon2-password-hasher.js';
 import { prismaUserRepository } from '../src/modules/identity/infrastructure/prisma-user.repository.js';
-import { disconnectDatabase } from '../src/shared/infrastructure/db/prisma.js';
+import { createOfferSchema } from '../src/modules/offers/application/offers.schemas.js';
+import { createOffer } from '../src/modules/offers/domain/offer.js';
+import { prismaOfferRepository } from '../src/modules/offers/infrastructure/prisma-offer.repository.js';
+import { disconnectDatabase, prisma } from '../src/shared/infrastructure/db/prisma.js';
 import { systemClock } from '../src/shared/infrastructure/system-clock.js';
 import { uuidGenerator } from '../src/shared/infrastructure/uuid-generator.js';
 
@@ -156,8 +172,163 @@ for (const raw of companies) {
   created++;
 }
 
+// --- core domain (SPEC R296): 3 contacts, 4 offers, 5 applications with their history ---
+
+const DAY = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(systemClock.now().getTime() - days * DAY);
+const idOf = async (name: string) => (await prismaCompanyRepository.findByName(user.id, name))!.id;
+
+const contacts = [
+  {
+    company: 'Garonne Digital',
+    firstName: 'Léa',
+    lastName: 'Martin',
+    role: 'Chargée de recrutement',
+    email: 'lea.martin@garonne-digital.example',
+  },
+  { company: 'Chartrons Studio', firstName: 'Paul', lastName: 'Durand', role: 'Lead développeur' },
+  {
+    company: 'Talence Data Lab',
+    firstName: 'Inès',
+    lastName: 'Moreau',
+    role: 'CTO',
+    phone: '05 56 00 00 00',
+  },
+];
+const offers = [
+  {
+    key: 'fullstack',
+    company: 'Garonne Digital',
+    title: 'Développeur fullstack Node.js / React',
+    contractType: 'apprenticeship',
+    remote: 'hybrid',
+    source: 'welcome_to_the_jungle',
+    location: 'Bordeaux',
+  },
+  {
+    key: 'data',
+    company: 'Talence Data Lab',
+    title: 'Data engineer Python',
+    contractType: 'apprenticeship',
+    remote: 'on_site',
+    source: 'school',
+    location: 'Talence',
+  },
+  {
+    key: 'java',
+    company: 'Aquitaine Systèmes',
+    title: 'Développeur Java',
+    contractType: 'professionalization',
+    source: 'indeed',
+    location: 'Mérignac',
+  },
+  {
+    key: 'embedded',
+    company: 'Pessac Robotics',
+    title: 'Développeur embarqué C++',
+    contractType: 'apprenticeship',
+    source: 'company_site',
+    closed: true,
+  },
+];
+/** Each application: its company, its offer (or none: spontaneous), its contact, and its moves. */
+const applications: Array<{
+  company: string;
+  offer?: string;
+  contact?: string;
+  channel: string;
+  moves: ApplicationStatus[];
+}> = [
+  {
+    company: 'Garonne Digital',
+    offer: 'fullstack',
+    contact: 'Léa',
+    channel: 'job_board',
+    moves: ['sent', 'viewed', 'interview'],
+  },
+  {
+    company: 'Talence Data Lab',
+    offer: 'data',
+    contact: 'Inès',
+    channel: 'email',
+    moves: ['sent', 'viewed'],
+  },
+  {
+    company: 'Aquitaine Systèmes',
+    offer: 'java',
+    channel: 'job_board',
+    moves: ['sent', 'rejected'],
+  },
+  { company: 'Chartrons Studio', contact: 'Paul', channel: 'email', moves: [] },
+  { company: 'Mériadeck Assurances', channel: 'company_site', moves: ['sent', 'no_response'] },
+];
+
+// SPEC R296: run again, it creates no duplicate (the demo account already has offers).
+let coreLine = 'core data already there';
+if ((await prisma.offer.count({ where: { userId: user.id } })) === 0) {
+  const contactIds = new Map<string, string>();
+  for (const { company, ...raw } of contacts) {
+    const fields = createContactSchema.parse(raw);
+    const contact = createContact({
+      id: uuidGenerator.newId(),
+      userId: user.id,
+      companyId: await idOf(company),
+      fields,
+      now: daysAgo(30),
+    });
+    await prismaContactRepository.insert(contact);
+    contactIds.set(raw.firstName, contact.id);
+  }
+
+  const offerIds = new Map<string, string>();
+  for (const { key, company, ...raw } of offers) {
+    const companyId = await idOf(company);
+    // The fields only: the company is given apart, as in the use case.
+    const fields = createOfferSchema.omit({ companyId: true }).parse(raw);
+    const offer = createOffer({
+      id: uuidGenerator.newId(),
+      userId: user.id,
+      companyId,
+      fields,
+      now: daysAgo(28),
+    });
+    await prismaOfferRepository.insert(offer);
+    offerIds.set(key, offer.id);
+  }
+
+  for (const raw of applications) {
+    const fields = createApplicationSchema.parse({
+      companyId: await idOf(raw.company),
+      offerId: raw.offer ? offerIds.get(raw.offer) : undefined,
+      contactId: raw.contact ? contactIds.get(raw.contact) : undefined,
+      channel: raw.channel,
+    });
+    // Built by the domain, so the moves follow the state machine (R241); one move every 4 days.
+    const created = createApplication({
+      id: uuidGenerator.newId(),
+      changeId: uuidGenerator.newId(),
+      userId: user.id,
+      fields,
+      now: daysAgo(25),
+    });
+    await prismaApplicationRepository.insert(created);
+    let current: StatusMove['application'] = created.application;
+    for (const [index, status] of raw.moves.entries()) {
+      const move = changeStatus(current, status, {
+        changeId: uuidGenerator.newId(),
+        comment: null,
+        source: 'user',
+        now: daysAgo(24 - index * 4),
+      });
+      await prismaApplicationRepository.saveMove(move);
+      current = move.application;
+    }
+  }
+  coreLine = `${contacts.length} contacts, ${offers.length} offers, ${applications.length} applications created`;
+}
+
 console.log(
   `Seed done for ${DEMO_USER.email} (password: ${DEMO_USER.password}, read only): ` +
-    `${created} companies created, ${companies.length - created} already there; ${adminLine}.`,
+    `${created} companies created, ${companies.length - created} already there; ${coreLine}; ${adminLine}.`,
 );
 await disconnectDatabase();

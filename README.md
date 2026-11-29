@@ -4,7 +4,8 @@ Une API (et bientôt un front) pour suivre une recherche d'alternance : entrepri
 entretiens, relances, documents et statistiques.
 
 Projet de cours de backend (B3), destiné à devenir un outil personnel.
-**État** : fondations + module `companies` (CRUD complet).
+**État** : authentification (JWT), rôles et permissions, entreprises et contacts, offres, candidatures
+avec machine à états, historique et annulation, mails (Mailpit), flux en direct (SSE).
 
 ## Démarrer
 
@@ -23,25 +24,32 @@ Puis :
 
 ```bash
 curl http://localhost:3000/api/v1/health
-curl "http://localhost:3000/api/v1/companies?city=bordeaux"
+# compte de démonstration (lecture seule) créé par le seed
+TOKEN=$(curl -s -X POST http://localhost:3000/api/v1/auth/login -H 'content-type: application/json' \
+  -d '{"email":"demo@example.com","password":"demo-password"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
+curl -H "authorization: Bearer $TOKEN" http://localhost:3000/api/v1/applications
 ```
+
+Console de test de l'API : `pnpm dev:web`, puis http://localhost:5173. Mails : http://localhost:8025.
 
 ## Vérifier
 
 ```bash
-pnpm test    # 51 tests
+pnpm test       # tests de l'API (vraie base de test) et de la console
 pnpm lint
+pnpm typecheck
 ```
 
 ## Se repérer
 
-| Fichier                           | Contenu                                                   |
-| --------------------------------- | --------------------------------------------------------- |
-| `SPEC.md`                         | Les règles du produit, numérotées, chacune avec ses tests |
-| `CLAUDE.md`                       | Architecture, conventions, commandes, état du projet      |
-| `docs/domain.md`                  | Entités, relations, machine à états des candidatures      |
-| `docs/roadmap.md`                 | Ce qui est fait et ce qui vient                           |
-| `apps/api/src/modules/companies/` | Le module de référence, à copier pour les suivants        |
+| Fichier                 | Contenu                                                   |
+| ----------------------- | --------------------------------------------------------- |
+| `SPEC.md`               | Les règles du produit, numérotées, chacune avec ses tests |
+| `docs/architecture.md`  | Architecture, règles de couches, conventions              |
+| `docs/domain.md`        | Entités, relations, machine à états des candidatures      |
+| `docs/roadmap.md`       | Ce qui est fait et ce qui vient                           |
+| `docs/explications/`    | Le code expliqué partie par partie                        |
+| `apps/api/src/modules/` | Un dossier par module métier (README dans chacun)         |
 
 ## Stack
 
