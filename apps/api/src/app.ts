@@ -7,6 +7,7 @@ import {
   type Mailer,
   registerNotifications,
 } from './modules/notifications/notifications.module.js';
+import { offersModule } from './modules/offers/offers.module.js';
 import { realtimeModule } from './modules/realtime/realtime.module.js';
 import { config } from './shared/infrastructure/config/env.js';
 import { newRequestId } from './shared/infrastructure/request-id.js';
@@ -51,6 +52,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   const health = healthModule({ pingDatabase: options.pingDatabase });
   const identity = identityModule();
   const companies = companiesModule();
+  // A module that needs another receives a port, plugged here (SPEC R202, R13).
+  const offers = offersModule({ companies: companies.lookups });
   const realtime = realtimeModule({ pingIntervalMs: options.livePingIntervalMs });
 
   // Everything is served under /api/v1 (SPEC R15).
@@ -70,6 +73,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         protectedApi.register(identity.adminRoutes, { prefix: '/admin' });
         protectedApi.register(companies.routes, { prefix: '/companies' });
         protectedApi.register(companies.contactRoutes, { prefix: '/contacts' });
+        protectedApi.register(offers.routes, { prefix: '/offers' });
         // The live stream (SPEC section 17): protected like the others.
         protectedApi.register(realtime.routes, { prefix: '/events' });
       });
