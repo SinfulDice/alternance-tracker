@@ -24,6 +24,15 @@ const TRANSLATIONS: Translations = {
   'user.updated': ({ name }) => ({ name }),
   'user.role_changed': ({ role }) => ({ role }),
   'session.reuse_detected': ({ at }) => ({ at: at.toISOString() }),
+  // SPEC R298: everything but the userId, the date as ISO text.
+  'application.status_changed': ({ applicationId, companyId, from, to, source, at }) => ({
+    applicationId,
+    companyId,
+    from,
+    to,
+    source,
+    at: at.toISOString(),
+  }),
 };
 
 /** The names of the events forwarded to the stream, in the order of the table. */

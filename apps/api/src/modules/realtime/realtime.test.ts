@@ -127,6 +127,28 @@ describe('GET /api/v1/events', () => {
     stream.close();
   });
 
+  it('R298: a status change of an application reaches the stream, without the userId', async () => {
+    const ana = await registerUser(app);
+    const stream = await openStream(ana);
+    const company = (await inject(ana, 'POST', '/companies', { name: 'Acme' })).json().data;
+    const application = (
+      await inject(ana, 'POST', '/applications', { companyId: company.id })
+    ).json().data;
+    await inject(ana, 'POST', `/applications/${application.id}/status`, { status: 'sent' });
+
+    await vi.waitFor(() => expect(stream.events()).toContain('application.status_changed'));
+    expect(stream.dataOf('application.status_changed')).toEqual({
+      applicationId: application.id,
+      companyId: company.id,
+      from: 'draft',
+      to: 'sent',
+      source: 'user',
+      at: expect.stringMatching(/Z$/),
+    });
+    expect(stream.text()).not.toContain(ana.user.id);
+    stream.close();
+  });
+
   it('R322 R150: the events of another user never reach the stream', async () => {
     const ana = await registerUser(app);
     const bob = await registerUser(app);

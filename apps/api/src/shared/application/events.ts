@@ -26,6 +26,19 @@ export type AppEvents = {
   'company.updated': { userId: string; companyId: string; name: string };
   /** A company was deleted (SPEC R76). */
   'company.deleted': { userId: string; companyId: string; name: string };
+  /**
+   * The status of an application changed (SPEC R247, R295): by the user, by
+   * an undo, or (later) automatically. Not published for the creation.
+   */
+  'application.status_changed': {
+    userId: string;
+    applicationId: string;
+    companyId: string;
+    from: string;
+    to: string;
+    source: 'user' | 'automatic' | 'undo';
+    at: Date;
+  };
 };
 
 export type EventName = keyof AppEvents;

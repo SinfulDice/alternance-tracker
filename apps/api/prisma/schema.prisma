@@ -238,10 +238,12 @@ model StatusChange {
   comment       String?            @db.VarChar(1000)
   source        StatusChangeSource
   at            DateTime
+  // Insertion order: two changes in the same millisecond still keep their order (R245, R246).
+  seq           Int                @default(autoincrement())
 
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
-  @@index([applicationId, at])
+  @@index([applicationId, seq])
   @@map("status_changes")
 }
