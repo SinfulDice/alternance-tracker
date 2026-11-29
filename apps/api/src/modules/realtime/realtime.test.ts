@@ -142,7 +142,7 @@ describe('GET /api/v1/events', () => {
 
   it('R323: a demo account (read only) may listen too', async () => {
     const demo = await registerUser(app);
-    await setPermissions(demo.user.id, 1n);
+    await setPermissions(demo.user.id, 161n);
     const stream = await openStream(demo);
     expect(stream.response.status).toBe(200);
     stream.close();
@@ -150,7 +150,7 @@ describe('GET /api/v1/events', () => {
 
   it('R324: when the account is suspended, the stream sends user.role_changed then closes', async () => {
     const admin = await registerUser(app);
-    await setPermissions(admin.user.id, 31n);
+    await setPermissions(admin.user.id, 511n);
     const ana = await registerUser(app);
     const stream = await openStream(ana);
 

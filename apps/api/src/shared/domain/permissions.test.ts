@@ -24,8 +24,12 @@ describe('permission catalog', () => {
       PROFILE_WRITE: 4n,
       USER_READ: 8n,
       USER_MANAGE: 16n,
+      OFFER_READ: 32n, // R205: added with the offers module
+      OFFER_WRITE: 64n,
+      APPLICATION_READ: 128n,
+      APPLICATION_WRITE: 256n,
     });
-    expect(ALL_PERMISSIONS).toBe(0b11111n);
+    expect(ALL_PERMISSIONS).toBe(0b1_1111_1111n);
   });
 
   it('R300: no two permissions share a bit, and each has exactly one bit', () => {

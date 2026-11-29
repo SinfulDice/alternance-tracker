@@ -22,7 +22,7 @@ function newUser() {
 
 describe('roles', () => {
   it('R301: the roles are named sets of bits', () => {
-    expect(ROLES).toEqual({ suspended: 0n, demo: 1n, user: 7n, admin: 31n });
+    expect(ROLES).toEqual({ suspended: 0n, demo: 161n, user: 487n, admin: 511n });
   });
 
   it('R301 R312: every role can be given; there is no coach yet', () => {
@@ -31,8 +31,9 @@ describe('roles', () => {
   });
 
   it('R302: roleOf finds the role of an exact mask, custom otherwise', () => {
-    expect(roleOf(7n)).toBe('user');
-    expect(roleOf(31n)).toBe('admin');
+    expect(roleOf(487n)).toBe('user');
+    expect(roleOf(511n)).toBe('admin');
+    expect(roleOf(7n)).toBe('custom'); // the old user value (before R205) is no role any more
     expect(roleOf(0n)).toBe('suspended');
     expect(roleOf(3n)).toBe('custom'); // COMPANY_READ | COMPANY_WRITE: no role has exactly that
   });
@@ -42,8 +43,8 @@ describe('roles', () => {
     expect(isSuspended(1n)).toBe(false);
   });
 
-  it('R304: a new account is always a user (7)', () => {
-    expect(newUser().permissions).toBe(7n);
+  it('R304: a new account is always a user (487)', () => {
+    expect(newUser().permissions).toBe(487n);
   });
 
   it('R312 R180: changeRole returns a NEW user with the bits of the role', () => {
@@ -52,7 +53,7 @@ describe('roles', () => {
 
     const admin = changeRole(user, 'admin', later);
 
-    expect(admin).toMatchObject({ permissions: 31n, updatedAt: later });
-    expect(user.permissions).toBe(7n); // the old one did not change
+    expect(admin).toMatchObject({ permissions: 511n, updatedAt: later });
+    expect(user.permissions).toBe(487n); // the old one did not change
   });
 });

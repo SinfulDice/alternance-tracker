@@ -1,6 +1,6 @@
 # SPEC — Suivi de candidatures d'alternance
 
-Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. Section 15 (cœur métier) et règles marquées « modifiée le 2026-11-25 : cœur métier » **à valider**. (Toute modification passe par ce fichier, puis les tests, puis le code.)
+Statut : **validé le 2026-11-16** ; section 11 (`identity`) **validée le 2026-11-18**. Sections 10 (console web) et 13 (événements et mails) **validées le 2026-11-18**. Section 5 (format des réponses et erreurs) et règles marquées « modifiée le 2026-11-18 : nouveau format » : **validées le 2026-11-18**. Section 3, R37–R39, R170, R173, R176, R177 et section 14 (clean architecture) **réécrites le 2026-11-25 : à valider**. Section 16 (rôles et permissions) **validée le 2026-11-25**. Alignement sur les PDF du cours (R27–R32, R36, R40, R131–R138, R171, R174, section 17) **écrit le 2026-11-25 à la demande de l'auteur (« fais-moi tout ça ») : à relire**, surtout les ⚠ CHOIX. Section 15 (cœur métier) : **lot v1 validé le 2026-11-29** (voir le début de la section), le reste « plus tard ». (Toute modification passe par ce fichier, puis les tests, puis le code.)
 
 Ce fichier liste tout ce qui a été décidé, sous forme de règles numérotées.
 Chaque règle marquée `[test]` a au moins un test automatique dont le nom cite son numéro (ex. `R23`).
@@ -359,7 +359,13 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 - **R188** `[test]` Chaque cas d'usage a au moins un test **unitaire sans base de données** : il reçoit des adaptateurs **en mémoire** (faux repository, fausse horloge, faux générateur d'ids, faux hasher…) rangés dans `test/fakes/`. Les noms de ces tests citent la règle métier vérifiée (ex. `R66`) et `R188`.
 - **R189** `[test]` Les tests HTTP existants (R15–R179) passent **sans changer ce qu'ils vérifient** : c'est la preuve que le passage en clean architecture n'a pas changé le comportement de l'API. Seuls leurs imports et les tests des règles d'architecture (`[lint]`) sont adaptés. _(Le 2026-11-25, le passage au format du cours (section 5) change ensuite volontairement ce qu'ils vérifient sur le format.)_
 
-## 15. Cœur métier : contacts, offres, candidatures, entretiens, relances, documents, statistiques _(ajoutée le 2026-11-25 : à valider)_
+## 15. Cœur métier : contacts, offres, candidatures, entretiens, relances, documents, statistiques _(ajoutée le 2026-11-25 ; lot v1 validé le 2026-11-29)_
+
+**Lot v1 (validé le 2026-11-29, pour le rendu du 4/12)** : R200–R205, R210–R213, R220–R225, R230–R247,
+R296 (contacts, offres et candidatures seulement) et R298 (seulement `application.status_changed`).
+**Plus tard** : entretiens, relances, documents, statistiques et tâches planifiées (R248, R249, R250–R291,
+R295 sauf `application.status_changed`). En attendant, R213 et R235 ne suppriment que ce qui existe
+(contacts ; historique).
 
 Décisions prises avec l'auteur le 2026-11-25 : tout le cœur d'un coup ; retour arrière possible vers le
 statut précédent ; une entreprise qui a des offres ou des candidatures ne se supprime pas (409) ; vrais
@@ -374,7 +380,7 @@ Le reste (marqué **⚠ CHOIX**) est proposé par Claude.
 - **R201** `[test]` Isolation (R150–R153) : chaque nouvelle table a un `userId`. L'objet d'un autre utilisateur donne 404 avec son propre `code`. Un id d'un autre utilisateur envoyé dans un corps (`companyId`, `offerId`, `contactId`, `applicationId`, `documentId`) donne 404 avec le `code` de l'objet visé (ex. `COMPANY_NOT_FOUND`).
 - **R202** `[lint]` Un module qui a besoin d'un autre déclare un **port** dans son `application/` (ex. `CompanyLookup` dans `offers`) ; `app.ts` le branche sur l'adaptateur de l'autre module (R13). Aucun import entre modules.
 - **R203** `[test]` Mêmes conventions que `companies` pour toutes les nouvelles routes : champ inconnu → 400 (R67, y compris `id`, `userId`, les dates gérées par le serveur et `status`) ; `:id` qui n'est pas un uuid → 400 (R72) ; `PATCH` avec `{}` → 400 (R74) ; `null` vide un champ facultatif (R75) ; textes sans les espaces autour, un texte facultatif vide est refusé (R65) ; `DELETE` → 200 `data: { "deleted": true }` (R29) ; réponses `{ data, meta }` (R28) ; listes paginées (R40–R43) ; le presenter choisit chaque champ renvoyé (R82).
-- **R205** `[test]` **⚠ CHOIX** Permissions (section 16, ajoutée le 2026-11-29) : chaque nouveau module a un bit `_READ` et un bit `_WRITE` à la suite du catalogue R301 : `OFFER_*`, `APPLICATION_*`, `INTERVIEW_*`, `REMINDER_*`, `DOCUMENT_*` ; `insights` n'a que `INSIGHTS_READ`. Les contacts utilisent `COMPANY_READ` / `COMPANY_WRITE`. `demo` reçoit tous les `_READ`, `user` les `_READ` et `_WRITE`, `admin` tout. Sans la permission → 403 `PERMISSION_DENIED` (R308), contrôlée dans le cas d'usage.
+- **R205** `[test]` **⚠ CHOIX** Permissions (section 16, ajoutée le 2026-11-29) : chaque nouveau module a un bit `_READ` et un bit `_WRITE` à la suite du catalogue R300, ajoutés **avec leur module** : `OFFER_READ` (bit 5), `OFFER_WRITE` (6), `APPLICATION_READ` (7), `APPLICATION_WRITE` (8) dans le lot v1 ; plus tard `INTERVIEW_*`, `REMINDER_*`, `DOCUMENT_*`, `INSIGHTS_READ`. Les contacts utilisent `COMPANY_READ` / `COMPANY_WRITE`. `demo` reçoit tous les `_READ`, `user` les `_READ` et `_WRITE`, `admin` tout. Sans la permission → 403 `PERMISSION_DENIED` (R308), contrôlée dans le cas d'usage.
 - **R204** `[test]` **⚠ CHOIX** Un **instant** (`scheduledAt`) s'envoie en ISO 8601 avec son fuseau (`2026-12-03T14:00:00+01:00`) et revient en UTC (`…Z`). Un **jour** (`dueOn`, `publishedAt`) s'écrit `YYYY-MM-DD`. « Aujourd'hui » et les semaines se comptent à l'heure de Paris (`Europe/Paris`).
 
 ### Contacts (dans le module `companies`)
@@ -506,13 +512,19 @@ annulé.)_
   `shared/domain/permissions.ts` (une constante). Chaque permission est **nommée par domaine**
   (`<DOMAINE>_<ACTION>`) et documentée : bit, description, propriétaire (le module qui la vérifie) :
 
-  | Bit | Nom             | Valeur | Permet                                     | Propriétaire |
-  | --- | --------------- | ------ | ------------------------------------------ | ------------ |
-  | 0   | `COMPANY_READ`  | 1      | lire ses entreprises                       | `companies`  |
-  | 1   | `COMPANY_WRITE` | 2      | créer, modifier, supprimer ses entreprises | `companies`  |
-  | 2   | `PROFILE_WRITE` | 4      | modifier son profil (`PATCH /me`)          | `identity`   |
-  | 3   | `USER_READ`     | 8      | voir la liste des comptes                  | `identity`   |
-  | 4   | `USER_MANAGE`   | 16     | changer le rôle d'un compte                | `identity`   |
+  | Bit | Nom                 | Valeur | Permet                                        | Propriétaire   |
+  | --- | ------------------- | ------ | --------------------------------------------- | -------------- |
+  | 0   | `COMPANY_READ`      | 1      | lire ses entreprises                          | `companies`    |
+  | 1   | `COMPANY_WRITE`     | 2      | créer, modifier, supprimer ses entreprises    | `companies`    |
+  | 2   | `PROFILE_WRITE`     | 4      | modifier son profil (`PATCH /me`)             | `identity`     |
+  | 3   | `USER_READ`         | 8      | voir la liste des comptes                     | `identity`     |
+  | 4   | `USER_MANAGE`       | 16     | changer le rôle d'un compte                   | `identity`     |
+  | 5   | `OFFER_READ`        | 32     | lire ses offres                               | `offers`       |
+  | 6   | `OFFER_WRITE`       | 64     | créer, modifier, supprimer ses offres         | `offers`       |
+  | 7   | `APPLICATION_READ`  | 128    | lire ses candidatures et leur historique      | `applications` |
+  | 8   | `APPLICATION_WRITE` | 256    | créer, modifier, supprimer, changer le statut | `applications` |
+
+  _(Bits 5 à 8 ajoutés le 2026-11-29 : cœur métier, R205.)_
 
   **Un bit ne change jamais de numéro, et un bit supprimé n'est jamais réutilisé** : les nombres déjà en base
   deviendraient faux. Une nouvelle permission prend le bit libre suivant, et seulement quand son module
@@ -523,9 +535,13 @@ annulé.)_
   | Rôle        | Permissions                                      | Valeur |
   | ----------- | ------------------------------------------------ | ------ |
   | `suspended` | aucune                                           | 0      |
-  | `demo`      | `COMPANY_READ`                                   | 1      |
-  | `user`      | `COMPANY_READ`, `COMPANY_WRITE`, `PROFILE_WRITE` | 7      |
-  | `admin`     | toutes                                           | 31     |
+  | `demo`      | `COMPANY_READ`, `OFFER_READ`, `APPLICATION_READ` | 161    |
+  | `user`      | les `_READ` et `_WRITE`, `PROFILE_WRITE`         | 487    |
+  | `admin`     | toutes                                           | 511    |
+
+  _(Valeurs changées le 2026-11-29 par R205 : avant, `demo` 1, `user` 7, `admin` 31. La migration
+  `core_permissions` ajoute les nouveaux bits aux comptes existants : qui avait `COMPANY_READ` reçoit
+  `OFFER_READ` et `APPLICATION_READ`, qui avait `COMPANY_WRITE` reçoit `OFFER_WRITE` et `APPLICATION_WRITE`.)_
 
   Quand une permission est ajoutée, une migration la donne aux rôles concernés. Le rôle `coach` arrivera avec
   le partage (plus tard).
@@ -535,11 +551,11 @@ annulé.)_
   `(mask & (a | b)) !== 0n`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(mask)` (la liste des noms,
   dans l'ordre des bits), et `roleOf(mask)` (le nom du rôle dont la valeur est exactement celle-là, sinon
   `custom`).
-- **R303** `[test]` En base, `users.permissions` est un `BIGINT NOT NULL DEFAULT 7` (64 bits, comme le
+- **R303** `[test]` En base, `users.permissions` est un `BIGINT NOT NULL DEFAULT 487` (7 avant le 2026-11-29) (64 bits, comme le
   support de cours) ; en TypeScript, un `bigint` (`7n`). Un bit va donc de 0 à 62. La migration
   `permissions_bigint` change le type et convertit les comptes existants vers le nouveau catalogue
   (`user` 3 → 7, `admin` 27 → 31, `demo` reste 1).
-- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (7). Envoyer `role` ou `permissions` à
+- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (487). Envoyer `role` ou `permissions` à
   l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
 
 ### Vérification
@@ -550,20 +566,24 @@ annulé.)_
 - **R308** `[test]` C'est **le cas d'usage** qui exige une permission (R38) : il reçoit l'acteur et appelle `requirePermission(actor, p)`, qui lance une `ForbiddenError` (nouvelle sorte `forbidden` → 403, `errCode` `PERMISSION_DENIED`). Le controller ne décide rien.
 - **R309** `[test]` Permissions demandées :
 
-  | Route                                  | Permission                      |
-  | -------------------------------------- | ------------------------------- |
-  | `GET /me`                              | aucune (connecté, pas suspendu) |
-  | `PATCH /me`                            | `PROFILE_WRITE`                 |
-  | `GET /companies`, `GET /companies/:id` | `COMPANY_READ`                  |
-  | `POST`, `PATCH`, `DELETE /companies…`  | `COMPANY_WRITE`                 |
-  | `GET /admin/users`                     | `USER_READ`                     |
-  | `PATCH /admin/users/:id`               | `USER_MANAGE`                   |
+  | Route                                    | Permission                      |
+  | ---------------------------------------- | ------------------------------- |
+  | `GET /me`                                | aucune (connecté, pas suspendu) |
+  | `PATCH /me`                              | `PROFILE_WRITE`                 |
+  | `GET /companies`, `GET /companies/:id`   | `COMPANY_READ`                  |
+  | `POST`, `PATCH`, `DELETE /companies…`    | `COMPANY_WRITE`                 |
+  | `GET /offers…`                           | `OFFER_READ`                    |
+  | `POST`, `PATCH`, `DELETE /offers…`       | `OFFER_WRITE`                   |
+  | `GET /applications…`                     | `APPLICATION_READ`              |
+  | `POST`, `PATCH`, `DELETE /applications…` | `APPLICATION_WRITE`             |
+  | `GET /admin/users`                       | `USER_READ`                     |
+  | `PATCH /admin/users/:id`                 | `USER_MANAGE`                   |
 
   La permission est vérifiée **avant** les données (le corps n'est pas validé, rien n'est lu en base) : un compte `demo` qui envoie un corps invalide reçoit 403, pas 400. La donnée d'un autre utilisateur reste un 404 (R152) : la permission dit ce qu'on peut faire, pas à qui c'est.
 
 ### Réponses
 
-- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["COMPANY_READ", "COMPANY_WRITE", "PROFILE_WRITE"]` pour un `user`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
+- **R310** `[test]` Un utilisateur renvoyé par l'API (R112) contient en plus `role` (R302) et `permissions` (la liste des noms, dans l'ordre des bits : `["COMPANY_READ", "COMPANY_WRITE", "PROFILE_WRITE", "OFFER_READ", "OFFER_WRITE", "APPLICATION_READ", "APPLICATION_WRITE"]` pour un `user`). Le nombre brut n'est pas renvoyé. _(Complète R112.)_
 
 ### Administration (module `identity`)
 

@@ -54,13 +54,13 @@ describe('roles in the identity use cases (no database)', () => {
 
     await expect(checkAccessToken(tokenOf(ana.user.id))).resolves.toEqual({
       userId: ana.user.id,
-      permissions: 7n,
+      permissions: 487n,
     });
 
     // The role changes in storage: the very next check sees it.
     users.rows.set(ana.user.id, { ...ana.user, permissions: ROLES.demo });
     await expect(checkAccessToken(tokenOf(ana.user.id))).resolves.toMatchObject({
-      permissions: 1n,
+      permissions: 161n,
     });
   });
 
@@ -142,8 +142,8 @@ describe('roles in the identity use cases (no database)', () => {
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 
     const updated = await changeUserRole(admin.actor, { id: ana.user.id }, { role: 'demo' });
-    expect(updated).toMatchObject({ permissions: 1n, updatedAt: new Date('2026-11-25T10:00:01Z') });
-    expect(users.rows.get(ana.user.id)?.permissions).toBe(1n);
+    expect(updated).toMatchObject({ permissions: 161n, updatedAt: new Date('2026-11-25T10:00:01Z') });
+    expect(users.rows.get(ana.user.id)?.permissions).toBe(161n);
   });
 
   it('R188 R312: unknown account → USER_NOT_FOUND; coach (not yet), custom → VALIDATION_ERROR', async () => {
@@ -168,7 +168,7 @@ describe('roles in the identity use cases (no database)', () => {
     await expect(
       changeUserRole(admin.actor, { id: admin.user.id }, { role: 'user' }),
     ).rejects.toMatchObject({ kind: 'conflict', code: 'CANNOT_CHANGE_OWN_ROLE' });
-    expect(users.rows.get(admin.user.id)?.permissions).toBe(31n);
+    expect(users.rows.get(admin.user.id)?.permissions).toBe(511n);
   });
 
   it('R188 R314 R315: suspending closes every session of the account, and publishes user.role_changed', async () => {

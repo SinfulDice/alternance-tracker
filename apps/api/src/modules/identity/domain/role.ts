@@ -6,13 +6,24 @@ import { ALL_PERMISSIONS, PERMISSIONS } from '../../../shared/domain/permissions
  * The database stores the bits (`users.permissions`), never the role name:
  * the role is found again from the mask with `roleOf`.
  */
-const { COMPANY_READ, COMPANY_WRITE, PROFILE_WRITE } = PERMISSIONS;
+const {
+  COMPANY_READ,
+  COMPANY_WRITE,
+  PROFILE_WRITE,
+  OFFER_READ,
+  OFFER_WRITE,
+  APPLICATION_READ,
+  APPLICATION_WRITE,
+} = PERMISSIONS;
+
+/** Every `_READ` of the business modules (SPEC R205). */
+const READ_ALL = COMPANY_READ | OFFER_READ | APPLICATION_READ; // 161
 
 export const ROLES = {
   suspended: 0n,
-  demo: COMPANY_READ, // 1: read only
-  user: COMPANY_READ | COMPANY_WRITE | PROFILE_WRITE, // 7
-  admin: ALL_PERMISSIONS, // 31: every permission of the catalog
+  demo: READ_ALL, // 161: read only
+  user: READ_ALL | COMPANY_WRITE | OFFER_WRITE | APPLICATION_WRITE | PROFILE_WRITE, // 487
+  admin: ALL_PERMISSIONS, // 511: every permission of the catalog
 } as const;
 
 /** SPEC R301, R311, R312: the role names, for `?role=` and `PATCH /admin/users/:id`. */

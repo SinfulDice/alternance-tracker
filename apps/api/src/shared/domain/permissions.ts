@@ -32,13 +32,21 @@ export const PERMISSIONS = {
   USER_READ: 1n << 3n,
   /** Change the role of an account. Owner: identity. */
   USER_MANAGE: 1n << 4n,
+  /** Read one's job offers. Owner: offers (SPEC R205). */
+  OFFER_READ: 1n << 5n,
+  /** Create, update, delete one's job offers. Owner: offers. */
+  OFFER_WRITE: 1n << 6n,
+  /** Read one's applications and their history. Owner: applications. */
+  APPLICATION_READ: 1n << 7n,
+  /** Create, update, delete one's applications and change their status. Owner: applications. */
+  APPLICATION_WRITE: 1n << 8n,
 } as const;
 
 export type PermissionName = keyof typeof PERMISSIONS;
 /** One permission: one of the values above. */
 export type Permission = (typeof PERMISSIONS)[PermissionName];
 
-/** Every bit of the catalog set: 0b11111 = 31n. */
+/** Every bit of the catalog set: 0b1_1111_1111 = 511n. */
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS).reduce((all, p) => all | p, 0n);
 
 /**
