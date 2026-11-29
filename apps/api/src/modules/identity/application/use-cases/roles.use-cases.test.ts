@@ -142,7 +142,10 @@ describe('roles in the identity use cases (no database)', () => {
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
 
     const updated = await changeUserRole(admin.actor, { id: ana.user.id }, { role: 'demo' });
-    expect(updated).toMatchObject({ permissions: 161n, updatedAt: new Date('2026-11-25T10:00:01Z') });
+    expect(updated).toMatchObject({
+      permissions: 161n,
+      updatedAt: new Date('2026-11-25T10:00:01Z'),
+    });
     expect(users.rows.get(ana.user.id)?.permissions).toBe(161n);
   });
 

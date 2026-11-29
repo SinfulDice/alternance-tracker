@@ -2,6 +2,7 @@ import type { Clock } from '../../../shared/application/clock.js';
 import type { EventPublisher } from '../../../shared/application/events.js';
 import type { IdGenerator } from '../../../shared/application/id-generator.js';
 import type { CompanyRepository } from './company.repository.js';
+import type { ContactRepository } from './contact.repository.js';
 
 /**
  * Everything the companies use cases may need, as ports (SPEC R18).
@@ -10,6 +11,8 @@ import type { CompanyRepository } from './company.repository.js';
  */
 export type CompaniesDeps = {
   companies: CompanyRepository;
+  /** The contacts of the companies (SPEC R210-R213). */
+  contacts: ContactRepository;
   ids: IdGenerator;
   clock: Clock;
   /** Announces what happened (SPEC R171), e.g. for the live stream (section 17). */

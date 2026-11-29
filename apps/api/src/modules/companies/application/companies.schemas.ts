@@ -8,6 +8,15 @@ import {
   companySizeSchema,
   websiteSchema,
 } from '../domain/company.js';
+import {
+  contactEmailSchema,
+  contactFirstNameSchema,
+  contactLastNameSchema,
+  contactNotesSchema,
+  contactPhoneSchema,
+  contactRoleSchema,
+  linkedinUrlSchema,
+} from '../domain/contact.js';
 
 /**
  * Zod schemas of what the companies use cases ACCEPT (SPEC R61-R67, R72, R79, R80).
@@ -46,3 +55,26 @@ export const listCompaniesQuerySchema = paginationQuerySchema.extend({
 export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
 export type ListCompaniesQuery = z.infer<typeof listCompaniesQuerySchema>;
+
+// --- contacts (SPEC R210, R211, R203) ---
+
+export const createContactSchema = z.strictObject({
+  firstName: contactFirstNameSchema,
+  lastName: contactLastNameSchema.nullish(),
+  role: contactRoleSchema.nullish(),
+  email: contactEmailSchema.nullish(),
+  phone: contactPhoneSchema.nullish(),
+  linkedinUrl: linkedinUrlSchema.nullish(),
+  notes: contactNotesSchema.nullish(),
+});
+
+// `strictObject` also refuses `companyId`: a contact never changes company (SPEC R211).
+export const updateContactSchema = createContactSchema
+  .partial()
+  .refine((fields) => Object.keys(fields).length > 0, {
+    message: 'At least one field is required',
+  });
+
+export const listContactsQuerySchema = paginationQuerySchema;
+
+export type CreateContactInput = z.infer<typeof createContactSchema>;

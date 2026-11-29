@@ -18,6 +18,12 @@ import type { Company } from '../domain/company.js';
  */
 export const DUPLICATE_NAME = 'duplicate-name';
 
+/**
+ * Returned instead of deleting when the storage refused: an offer or an
+ * application still points to the company (SPEC R213, R39).
+ */
+export const COMPANY_IN_USE = 'company-in-use';
+
 export type CompanyFilters = { city?: string; q?: string };
 
 export type CompanyRepository = {
@@ -39,5 +45,6 @@ export type CompanyRepository = {
   insert(company: Company): Promise<void | typeof DUPLICATE_NAME>;
   /** Saves the new state of an existing company of `company.userId`. */
   update(company: Company): Promise<void | typeof DUPLICATE_NAME>;
-  remove(userId: string, id: string): Promise<void>;
+  /** Deletes the company and its contacts (SPEC R213), or says it is still used. */
+  remove(userId: string, id: string): Promise<void | typeof COMPANY_IN_USE>;
 };

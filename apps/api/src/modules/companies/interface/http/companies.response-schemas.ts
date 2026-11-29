@@ -19,3 +19,20 @@ export const companyResponseSchema = z.strictObject({
 });
 
 export type CompanyResponse = z.infer<typeof companyResponseSchema>;
+
+/** What the API sends for one contact (SPEC R210, R203: the presenter picks each field). */
+export const contactResponseSchema = z.strictObject({
+  id: z.uuid(),
+  companyId: z.uuid(),
+  firstName: z.string(),
+  lastName: z.string().nullable(),
+  role: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  linkedinUrl: z.string().nullable(),
+  notes: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export type ContactResponse = z.infer<typeof contactResponseSchema>;

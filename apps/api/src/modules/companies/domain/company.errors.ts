@@ -13,3 +13,18 @@ export const companyNotFound = (id: string) =>
 /** SPEC R66, R153. `details` gives the name in conflict (R27). */
 export const companyNameTaken = (name: string) =>
   new ConflictError('COMPANY_NAME_TAKEN', `A company named "${name}" already exists`, { name });
+
+/** SPEC R213: a company that still has offers or applications cannot be deleted. */
+export const companyInUse = (id: string) =>
+  new ConflictError(
+    'COMPANY_IN_USE',
+    `Company ${id} still has offers or applications: delete them first`,
+  );
+
+/** SPEC R211, R201: missing, or owned by someone else. */
+export const contactNotFound = (id: string) =>
+  new NotFoundError('CONTACT_NOT_FOUND', `Contact ${id} not found`);
+
+/** SPEC R212: a contact named on an application cannot be deleted. */
+export const contactInUse = (id: string) =>
+  new ConflictError('CONTACT_IN_USE', `Contact ${id} is named on an application`);

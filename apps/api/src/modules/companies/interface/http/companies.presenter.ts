@@ -1,6 +1,7 @@
 import type { Paginated } from '../../../../shared/application/pagination.js';
 import type { Company } from '../../domain/company.js';
-import type { CompanyResponse } from './companies.response-schemas.js';
+import type { Contact } from '../../domain/contact.js';
+import type { CompanyResponse, ContactResponse } from './companies.response-schemas.js';
 
 /**
  * Presenter: turns what a use case returns (a Company entity) into what the
@@ -28,4 +29,25 @@ export function toCompanyResponse(company: Company): CompanyResponse {
 /** Same for a page of companies: the items are presented, `meta` is kept as is. */
 export function toCompanyListResponse(page: Paginated<Company>): Paginated<CompanyResponse> {
   return { data: page.data.map(toCompanyResponse), meta: page.meta };
+}
+
+/** A contact, field by field (SPEC R203, R82): `userId` stays hidden. */
+export function toContactResponse(contact: Contact): ContactResponse {
+  return {
+    id: contact.id,
+    companyId: contact.companyId,
+    firstName: contact.firstName,
+    lastName: contact.lastName,
+    role: contact.role,
+    email: contact.email,
+    phone: contact.phone,
+    linkedinUrl: contact.linkedinUrl,
+    notes: contact.notes,
+    createdAt: contact.createdAt.toISOString(),
+    updatedAt: contact.updatedAt.toISOString(),
+  };
+}
+
+export function toContactListResponse(page: Paginated<Contact>): Paginated<ContactResponse> {
+  return { data: page.data.map(toContactResponse), meta: page.meta };
 }

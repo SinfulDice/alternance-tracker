@@ -16,7 +16,12 @@ export async function resetDatabase(): Promise<void> {
       'resetDatabase() must only run against a database whose name ends with "_test"',
     );
   }
-  // Children first: a company or a session cannot outlive its user.
+  // Children first: a company or a session cannot outlive its user, and an
+  // offer or an application blocks the deletion of its company (R213).
+  await prisma.statusChange.deleteMany();
+  await prisma.application.deleteMany();
+  await prisma.offer.deleteMany();
+  await prisma.contact.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.company.deleteMany();
   await prisma.user.deleteMany();

@@ -1,5 +1,10 @@
 import type { CompaniesDeps } from '../companies.deps.js';
 import { makeCreateCompany } from './create-company.js';
+import { makeCreateContact } from './create-contact.js';
+import { makeDeleteContact } from './delete-contact.js';
+import { makeGetContact } from './get-contact.js';
+import { makeListContacts } from './list-contacts.js';
+import { makeUpdateContact } from './update-contact.js';
 import { makeDeleteCompany } from './delete-company.js';
 import { makeGetCompany } from './get-company.js';
 import { makeListCompanies } from './list-companies.js';
@@ -17,6 +22,11 @@ export function makeCompaniesUseCases(deps: CompaniesDeps) {
     createCompany: makeCreateCompany(deps),
     updateCompany: makeUpdateCompany(deps),
     deleteCompany: makeDeleteCompany(deps),
+    listContacts: makeListContacts(deps),
+    getContact: makeGetContact(deps),
+    createContact: makeCreateContact(deps),
+    updateContact: makeUpdateContact(deps),
+    deleteContact: makeDeleteContact(deps),
   };
 }
 

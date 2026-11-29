@@ -1,9 +1,16 @@
 import type { Company as CompanyRow } from '../../../generated/prisma/client.js';
-import { isUniqueViolation } from '../../../shared/infrastructure/db/errors.js';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from '../../../shared/infrastructure/db/errors.js';
 import { escapeLike } from '../../../shared/infrastructure/db/like.js';
 import { toSkipTake } from '../../../shared/infrastructure/db/pagination.js';
 import { prisma } from '../../../shared/infrastructure/db/prisma.js';
-import { DUPLICATE_NAME, type CompanyRepository } from '../application/company.repository.js';
+import {
+  COMPANY_IN_USE,
+  DUPLICATE_NAME,
+  type CompanyRepository,
+} from '../application/company.repository.js';
 import type {
   Company,
   CompanyCity,
@@ -86,7 +93,14 @@ export const prismaCompanyRepository = {
   },
 
   async remove(userId, id) {
-    await prisma.company.delete({ where: { id, userId } });
+    try {
+      // Its contacts go with it (`onDelete: Cascade`, SPEC R213).
+      await prisma.company.delete({ where: { id, userId } });
+    } catch (error) {
+      // An offer or an application still points to it (`NoAction`): refused.
+      if (isForeignKeyViolation(error)) return COMPANY_IN_USE;
+      throw error;
+    }
   },
 } satisfies CompanyRepository;
 

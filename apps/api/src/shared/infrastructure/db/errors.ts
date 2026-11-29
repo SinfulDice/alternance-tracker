@@ -14,3 +14,11 @@ import { Prisma } from '../../../generated/prisma/client.js';
 export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 }
+
+/**
+ * `P2003`: a foreign key refused the change, e.g. deleting a company that an
+ * offer still points to (SPEC R212, R213, R223: the key is `ON DELETE NO ACTION`).
+ */
+export function isForeignKeyViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003';
+}

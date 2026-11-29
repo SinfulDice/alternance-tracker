@@ -88,7 +88,12 @@ export class ForbiddenError extends DomainError {
   }
 }
 
-export type NotFoundCode = 'COMPANY_NOT_FOUND' | 'USER_NOT_FOUND';
+export type NotFoundCode =
+  | 'COMPANY_NOT_FOUND'
+  | 'USER_NOT_FOUND'
+  | 'CONTACT_NOT_FOUND'
+  | 'OFFER_NOT_FOUND'
+  | 'APPLICATION_NOT_FOUND';
 
 export class NotFoundError extends DomainError {
   readonly kind = 'not_found';
@@ -100,7 +105,16 @@ export class NotFoundError extends DomainError {
   }
 }
 
-export type ConflictCode = 'EMAIL_ALREADY_USED' | 'COMPANY_NAME_TAKEN' | 'CANNOT_CHANGE_OWN_ROLE';
+export type ConflictCode =
+  | 'EMAIL_ALREADY_USED'
+  | 'COMPANY_NAME_TAKEN'
+  | 'CANNOT_CHANGE_OWN_ROLE'
+  | 'COMPANY_IN_USE'
+  | 'CONTACT_IN_USE'
+  | 'OFFER_IN_USE'
+  | 'OFFER_ALREADY_APPLIED'
+  | 'INVALID_STATUS_TRANSITION'
+  | 'NOTHING_TO_UNDO';
 
 export class ConflictError extends DomainError {
   readonly kind = 'conflict';

@@ -1,4 +1,5 @@
 import {
+  COMPANY_IN_USE,
   DUPLICATE_NAME,
   type CompanyRepository,
 } from '../../src/modules/companies/application/company.repository.js';
@@ -12,6 +13,8 @@ import type { Company } from '../../src/modules/companies/domain/company.js';
  */
 export function inMemoryCompanyRepository() {
   const rows = new Map<string, Company>();
+  /** Plays the foreign keys: these companies still have offers or applications (R213). */
+  const inUse = new Set<string>();
   const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const nameTaken = (company: Company) =>
     [...rows.values()].some(
@@ -47,8 +50,9 @@ export function inMemoryCompanyRepository() {
       rows.set(company.id, company);
     },
     async remove(userId, id) {
+      if (inUse.has(id)) return COMPANY_IN_USE;
       if (rows.get(id)?.userId === userId) rows.delete(id);
     },
   };
-  return { ...repository, rows };
+  return { ...repository, rows, inUse };
 }

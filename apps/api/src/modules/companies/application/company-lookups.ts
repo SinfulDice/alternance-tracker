@@ -1,5 +1,7 @@
 import { isNameTakenBy, type Company } from '../domain/company.js';
-import { companyNameTaken, companyNotFound } from '../domain/company.errors.js';
+import { companyNameTaken, companyNotFound, contactNotFound } from '../domain/company.errors.js';
+import type { Contact } from '../domain/contact.js';
+import type { ContactRepository } from './contact.repository.js';
 import type { CompanyRepository } from './company.repository.js';
 
 /**
@@ -33,4 +35,15 @@ export async function assertNameIsFree(
 ): Promise<void> {
   const existing = await companies.findByName(userId, name);
   if (isNameTakenBy(existing, exceptId)) throw companyNameTaken(existing.name);
+}
+
+/** Same 404 for a contact of someone else as for a missing one (SPEC R201). */
+export async function findOwnContact(
+  contacts: ContactRepository,
+  userId: string,
+  id: string,
+): Promise<Contact> {
+  const contact = await contacts.findById(userId, id);
+  if (!contact) throw contactNotFound(id);
+  return contact;
 }

@@ -16,5 +16,21 @@ export function companiesRoutes(useCases: CompaniesUseCases) {
     app.post('/', controller.create);
     app.patch('/:id', controller.update);
     app.delete('/:id', controller.remove);
+    // The contacts of one company (SPEC R211).
+    app.get('/:id/contacts', controller.listContacts);
+    app.post('/:id/contacts', controller.createContact);
+  };
+}
+
+/**
+ * One contact, by its own id (SPEC R211): `/api/v1/contacts/:id`. A second
+ * plugin, because `app.ts` mounts it under another prefix.
+ */
+export function contactsRoutes(useCases: CompaniesUseCases) {
+  const controller = makeCompaniesController(useCases);
+  return async function routes(app: FastifyInstance): Promise<void> {
+    app.get('/:id', controller.getContact);
+    app.patch('/:id', controller.updateContact);
+    app.delete('/:id', controller.removeContact);
   };
 }

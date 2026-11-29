@@ -69,6 +69,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         protectedApi.register(identity.meRoutes, { prefix: '/me' });
         protectedApi.register(identity.adminRoutes, { prefix: '/admin' });
         protectedApi.register(companies.routes, { prefix: '/companies' });
+        protectedApi.register(companies.contactRoutes, { prefix: '/contacts' });
         // The live stream (SPEC section 17): protected like the others.
         protectedApi.register(realtime.routes, { prefix: '/events' });
       });

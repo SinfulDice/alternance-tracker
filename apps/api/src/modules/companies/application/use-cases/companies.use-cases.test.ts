@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fakeClock, sequentialIds } from '../../../../../test/fakes/clock-and-ids.js';
 import { inMemoryCompanyRepository } from '../../../../../test/fakes/in-memory-company.repository.js';
+import { inMemoryContactRepository } from '../../../../../test/fakes/in-memory-contact.repository.js';
 import { recordingPublisher } from '../../../../../test/fakes/recording-publisher.js';
 import {
   ConflictError,
@@ -23,10 +24,17 @@ const BOB = { userId: 'user-bob', permissions: 7n };
 
 function setup() {
   const companies = inMemoryCompanyRepository();
+  const contacts = inMemoryContactRepository();
   const clock = fakeClock('2026-11-25T10:00:00.000Z');
   const events = recordingPublisher();
-  const useCases = makeCompaniesUseCases({ companies, ids: sequentialIds(), clock, events });
-  return { companies, clock, events, ...useCases };
+  const useCases = makeCompaniesUseCases({
+    companies,
+    contacts,
+    ids: sequentialIds(),
+    clock,
+    events,
+  });
+  return { companies, contacts, clock, events, ...useCases };
 }
 
 describe('companies use cases (no database)', () => {
@@ -185,5 +193,99 @@ describe('companies use cases (no database)', () => {
       deleteCompany(BOB, { id: '00000000-0000-4000-8000-000000000001' }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(events.published).toEqual([]);
+  });
+});
+
+describe('contacts use cases (no database)', () => {
+  it('R188 R210 R211: createContact stores a contact of an own company, empty fields as null, email in lower case', async () => {
+    const { createCompany, createContact, contacts } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+
+    const contact = await createContact(
+      ANA,
+      { id: acme.id },
+      { firstName: ' Léa ', email: ' Lea@Acme.EXAMPLE ' },
+    );
+
+    expect(contact).toMatchObject({
+      userId: ANA.userId,
+      companyId: acme.id,
+      firstName: 'Léa',
+      email: 'lea@acme.example',
+      lastName: null,
+      phone: null,
+    });
+    expect(contacts.rows.get(contact.id)).toEqual(contact);
+  });
+
+  it("R188 R201: a contact cannot be added to someone else's company (404 COMPANY_NOT_FOUND)", async () => {
+    const { createCompany, createContact, contacts } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+
+    await expect(createContact(BOB, { id: acme.id }, { firstName: 'Léa' })).rejects.toMatchObject({
+      code: 'COMPANY_NOT_FOUND',
+    });
+    expect(contacts.rows.size).toBe(0);
+  });
+
+  it('R188 R211 R180: updateContact returns a new contact; companyId cannot be sent', async () => {
+    const { createCompany, createContact, updateContact, clock } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+    const lea = await createContact(ANA, { id: acme.id }, { firstName: 'Léa', role: 'RH' });
+    clock.advance(1000);
+
+    const updated = await updateContact(ANA, { id: lea.id }, { role: null, lastName: 'Martin' });
+
+    expect(updated).toMatchObject({ role: null, lastName: 'Martin', firstName: 'Léa' });
+    expect(updated.updatedAt.getTime()).toBe(lea.updatedAt.getTime() + 1000);
+    expect(lea.role).toBe('RH'); // the old one did not change
+    await expect(updateContact(ANA, { id: lea.id }, { companyId: acme.id })).rejects.toMatchObject({
+      fields: { companyId: ['unknown_field'] },
+    });
+  });
+
+  it('R188 R212: a contact named on an application → CONTACT_IN_USE; others are deleted', async () => {
+    const { createCompany, createContact, deleteContact, getContact, contacts } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+    const lea = await createContact(ANA, { id: acme.id }, { firstName: 'Léa' });
+    contacts.inUse.add(lea.id);
+
+    await expect(deleteContact(ANA, { id: lea.id })).rejects.toMatchObject({
+      kind: 'conflict',
+      code: 'CONTACT_IN_USE',
+    });
+
+    contacts.inUse.clear();
+    await deleteContact(ANA, { id: lea.id });
+    await expect(getContact(ANA, { id: lea.id })).rejects.toMatchObject({
+      code: 'CONTACT_NOT_FOUND',
+    });
+  });
+
+  it('R188 R213: a company with offers or applications → COMPANY_IN_USE, and nothing is published', async () => {
+    const { createCompany, deleteCompany, companies, events } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+    companies.inUse.add(acme.id);
+    events.published.length = 0;
+
+    await expect(deleteCompany(ANA, { id: acme.id })).rejects.toMatchObject({
+      code: 'COMPANY_IN_USE',
+    });
+    expect(companies.rows.has(acme.id)).toBe(true);
+    expect(events.published).toEqual([]);
+  });
+
+  it('R188 R205: contacts need COMPANY_READ to read and COMPANY_WRITE to write', async () => {
+    const { createCompany, createContact, listContacts } = setup();
+    const acme = await createCompany(ANA, { name: 'Acme' });
+    const demo = { userId: ANA.userId, permissions: 161n };
+
+    await expect(listContacts(demo, { id: acme.id }, {})).resolves.toMatchObject({
+      meta: { total: 0 },
+    });
+    await expect(createContact(demo, { id: acme.id }, { firstName: 'Léa' })).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+      details: { permission: 'COMPANY_WRITE' },
+    });
   });
 });

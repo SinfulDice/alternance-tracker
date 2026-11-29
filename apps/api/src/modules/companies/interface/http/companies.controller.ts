@@ -2,7 +2,12 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { currentActor } from '../../../../shared/interface/http/auth.js';
 import { sendData, sendPage } from '../../../../shared/interface/http/responses.js';
 import type { CompaniesUseCases } from '../../application/use-cases/companies.use-cases.js';
-import { toCompanyListResponse, toCompanyResponse } from './companies.presenter.js';
+import {
+  toCompanyListResponse,
+  toCompanyResponse,
+  toContactListResponse,
+  toContactResponse,
+} from './companies.presenter.js';
 
 /**
  * Controller: HTTP only (SPEC R14).
@@ -46,6 +51,45 @@ export function makeCompaniesController(useCases: CompaniesUseCases) {
     async remove(request: FastifyRequest, reply: FastifyReply) {
       await useCases.deleteCompany(currentActor(request), request.params);
       return sendData(reply, { deleted: true }); // SPEC R29, R76: as in the course
+    },
+
+    // --- contacts (SPEC R211) ---
+
+    async listContacts(request: FastifyRequest, reply: FastifyReply) {
+      const page = await useCases.listContacts(
+        currentActor(request),
+        request.params,
+        request.query,
+      );
+      return sendPage(reply, toContactListResponse(page));
+    },
+
+    async createContact(request: FastifyRequest, reply: FastifyReply) {
+      const contact = await useCases.createContact(
+        currentActor(request),
+        request.params,
+        request.body,
+      );
+      return sendData(reply, toContactResponse(contact), 201);
+    },
+
+    async getContact(request: FastifyRequest, reply: FastifyReply) {
+      const contact = await useCases.getContact(currentActor(request), request.params);
+      return sendData(reply, toContactResponse(contact));
+    },
+
+    async updateContact(request: FastifyRequest, reply: FastifyReply) {
+      const contact = await useCases.updateContact(
+        currentActor(request),
+        request.params,
+        request.body,
+      );
+      return sendData(reply, toContactResponse(contact));
+    },
+
+    async removeContact(request: FastifyRequest, reply: FastifyReply) {
+      await useCases.deleteContact(currentActor(request), request.params);
+      return sendData(reply, { deleted: true }); // SPEC R203, R29
     },
   };
 }

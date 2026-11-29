@@ -33,6 +33,10 @@ model User {
 
   companies     Company[]
   refreshTokens RefreshToken[]
+  contacts      Contact[]
+  offers        Offer[]
+  applications  Application[]
+  statusChanges StatusChange[]
 
   @@map("users")
 }
@@ -70,11 +74,174 @@ model Company {
   createdAt DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contacts     Contact[]
+  offers       Offer[]
+  applications Application[]
 
   // A unique index on (user_id, lower(name)) is written by hand in the
   // migrations (SPEC R66, R153): Prisma cannot describe an index on an expression.
   @@index([userId])
   @@index([city])
   @@map("companies")
+}
+
+// ---------------------------------------------------------------------------
+// Core domain, lot v1 (SPEC section 15).
+//
+// Foreign keys and deletion (R212, R213, R223):
+// - `Cascade`: deleting the parent deletes the child (a company → its contacts,
+//   an application → its history).
+// - `NoAction`: deleting the parent is REFUSED while a child points to it (a
+//   company that has offers or applications, an offer or a contact used by an
+//   application). The adapter recognises the refusal (P2003) and the use case
+//   answers 409 `..._IN_USE` (R39). `NoAction` rather than `Restrict`: PostgreSQL
+//   checks it at the end of the statement, so deleting a USER (which cascades to
+//   everything at once) still works.
+// ---------------------------------------------------------------------------
+
+// A person in a company (SPEC R210). Lives in the companies module.
+model Contact {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  firstName   String   @map("first_name") @db.VarChar(100)
+  lastName    String?  @map("last_name") @db.VarChar(100)
+  role        String?  @db.VarChar(100)
+  email       String?  @db.VarChar(254)
+  phone       String?  @db.VarChar(30)
+  linkedinUrl String?  @map("linkedin_url") @db.VarChar(500)
+  notes       String?
+  createdAt   DateTime @map("created_at")
+  updatedAt   DateTime @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  applications Application[]
+
+  @@index([userId])
+  @@index([companyId])
+  @@map("contacts")
+}
+
+enum ContractType {
+  apprenticeship
+  professionalization
+  internship
+  other
+}
+
+enum RemoteMode {
+  on_site
+  hybrid
+  remote
+}
+
+enum OfferSource {
+  welcome_to_the_jungle
+  indeed
+  linkedin
+  company_site
+  school
+  other
+}
+
+// A job offer spotted by the user (SPEC R220, R221).
+model Offer {
+  id           String       @id @default(uuid()) @db.Uuid
+  userId       String       @map("user_id") @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  title        String       @db.VarChar(200)
+  url          String?      @db.VarChar(500)
+  location     String?      @db.VarChar(200)
+  contractType ContractType @map("contract_type")
+  remote       RemoteMode?
+  source       OfferSource?
+  // A day, not an instant (SPEC R204): PostgreSQL `date`, no time, no time zone.
+  publishedAt  DateTime?    @map("published_at") @db.Date
+  description  String?
+  closed       Boolean      @default(false)
+  createdAt    DateTime     @map("created_at")
+  updatedAt    DateTime     @map("updated_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: NoAction)
+  application Application?
+
+  @@index([userId, createdAt])
+  @@index([companyId])
+  @@map("offers")
+}
+
+enum ApplicationStatus {
+  draft
+  sent
+  viewed
+  interview
+  offer
+  accepted
+  declined
+  rejected
+  no_response
+}
+
+enum ApplicationChannel {
+  email
+  company_site
+  job_board
+  linkedin
+  in_person
+  other
+}
+
+enum StatusChangeSource {
+  user
+  automatic
+  undo
+}
+
+// An application (SPEC R230). Its status only moves through the state machine (R240-R246).
+model Application {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  companyId String              @map("company_id") @db.Uuid
+  // `@unique`: one application per offer (SPEC R232). PostgreSQL allows many
+  // NULLs in a unique column, so spontaneous applications have no limit.
+  offerId   String?             @unique @map("offer_id") @db.Uuid
+  contactId String?             @map("contact_id") @db.Uuid
+  status    ApplicationStatus
+  sentAt    DateTime?           @map("sent_at")
+  channel   ApplicationChannel?
+  notes     String?
+  createdAt DateTime            @map("created_at")
+  updatedAt DateTime            @map("updated_at")
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company        @relation(fields: [companyId], references: [id], onDelete: NoAction)
+  offer   Offer?         @relation(fields: [offerId], references: [id], onDelete: NoAction)
+  contact Contact?       @relation(fields: [contactId], references: [id], onDelete: NoAction)
+  history StatusChange[]
+
+  @@index([userId, updatedAt])
+  @@index([companyId])
+  @@index([contactId])
+  @@map("applications")
+}
+
+// One line of the status history of an application (SPEC R244).
+model StatusChange {
+  id            String             @id @default(uuid()) @db.Uuid
+  userId        String             @map("user_id") @db.Uuid
+  applicationId String             @map("application_id") @db.Uuid
+  fromStatus    ApplicationStatus? @map("from_status") // null for the creation
+  toStatus      ApplicationStatus  @map("to_status")
+  comment       String?            @db.VarChar(1000)
+  source        StatusChangeSource
+  at            DateTime
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, at])
+  @@map("status_changes")
 }
