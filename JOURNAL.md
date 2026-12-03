@@ -55,3 +55,22 @@
 - Les trailers `Co-Authored-By` déjà présents dans `main` sont laissés (pas de réécriture d'historique).
 - Swagger : les schémas des routes documentent seulement (validateur et sérialiseur de Fastify neutralisés), la validation reste dans les cas d'usage (R333).
 - Core / contextes : version légère (documentation), pas de renommage de dossiers à 5 jours du rendu.
+
+## 2026-12-03
+
+**Fait**
+
+- Grille de notation retranscrite (`consignes/notation.md`) ; pas d'oral : mentions retirées, README « Points techniques » qui montre chaque critère.
+- Lot v2 (`feat/core-domain`) : module `interviews` (bits 9 et 10, rôles 673 / 2023 / 2047), R248 (un entretien passe la candidature à « entretien » par événement), planificateur + R249 (« sans réponse » après 21 jours). Explication 13.
+- Front `apps/front` (branche `feat/front`) : direction « Nuit » choisie parmi 3, `DESIGN.md`, SPEC section 19 (R400–R415) ; connexion, kanban, « à venir », fiche (statuts, annulation, historique, entretiens, notes), direct par SSE, lecture seule pour la démo. Vérifié avec Playwright (ordinateur, mobile, direct). Explication 14.
+- 409 tests verts (361 API + 28 front + 20 console), lint, typecheck, build.
+
+**Décisions**
+
+- Front dans une nouvelle app ; la console reste intacte. Client d'API copié, pas partagé.
+- Thème sombre seul, kanban limité à 100 candidatures, entreprise créée à la volée.
+- Rafraîchissement sur tout événement `application.*` / `interview.*`.
+
+**Problèmes**
+
+- Le planificateur ne lançait rien (`onDone?.(…, await job.run())` n'évalue pas ses arguments) : corrigé.
