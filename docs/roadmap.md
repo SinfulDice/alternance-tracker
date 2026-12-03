@@ -42,8 +42,8 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 
 ## À venir : le front
 
-11. **Direction visuelle** écrite dans `apps/web/DESIGN.md` et validée (voir « Règles front » dans `CLAUDE.md`).
-12. **Kanban des candidatures** (une colonne par statut) et page **« Aujourd'hui »**.
+11. ~~**Direction visuelle**~~ : `apps/front/DESIGN.md` (« Nuit »), validée le 2026-12-03.
+12. ~~**Kanban des candidatures**~~ (`apps/front`, SPEC section 19, fait le 2026-12-03). Reste : page **« Aujourd'hui »**, glisser-déposer, entreprises et offres complètes.
 13. **PWA** : application installable sur téléphone.
 
 ## Pourquoi l'architecture actuelle tient la route

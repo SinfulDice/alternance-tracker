@@ -659,3 +659,62 @@ La documentation des routes est **générée depuis le code** : les schémas Zod
 - **R332** `[test]` Les corps, paramètres et query de chaque route sont décrits par **le même schéma Zod** que celui du cas d'usage (`z.toJSONSchema`) ; les réponses par le schéma de réponse du module, dans l'enveloppe `{ data, meta }` (R36), et les erreurs par `{ code, message, fields?, details? }` (R27). Les routes protégées déclarent la sécurité `bearer`.
 - **R333** `[test]` **⚠ CHOIX** Les schémas servent **uniquement à la documentation** : Fastify ne valide ni ne sérialise avec eux. La validation reste dans les cas d'usage (R38) et les réponses restent identiques (formats R27, R36 inchangés, codes `fields` inchangés). Raison : une seule validation, au même endroit, avec nos propres codes d'erreur.
 - **R334** `[lint]` La description d'une route est déclarée **à côté de la route**, dans `interface/http/` de son module (`<module>.routes.ts`), avec une fonction partagée `describe…` de `shared/interface/http/openapi.ts`. Ni `domain/` ni `application/` ne connaissent OpenAPI.
+
+## 19. Front : l'application `apps/front` _(validée le 2026-12-03)_
+
+Le **vrai** front, à côté de la console de test (section 10, inchangée). Méthode : `docs/front-rules.md` ;
+direction visuelle : `apps/front/DESIGN.md` (« Nuit »). Interface en français ; code en anglais.
+Version 1 : le minimum utile pour suivre ses candidatures au quotidien.
+
+### Socle
+
+- **R400** `[manuel]` Vite + React + TypeScript, dans `apps/front` (port 5174, `pnpm dev:front`). Même
+  proxy que la console (R107). Aucune bibliothèque d'interface : composants maison. Polices Space Grotesk
+  et Space Mono par `@fontsource` (pas de CDN).
+- **R401** `[manuel]` Toutes les couleurs, polices, tailles et espacements viennent des jetons de
+  `src/styles/tokens.css` (DESIGN.md) ; aucune valeur en dur ailleurs.
+- **R402** `[manuel]` Favicon : celle du projet (R101, colonnes de kanban bleu nuit, crème et ambre), en
+  SVG, plus un PNG 180×180 en `apple-touch-icon`.
+- **R403** `[test]` Un seul client d'API (`src/api/client.ts`), mêmes règles que la console : access token
+  en mémoire seulement (R103), un seul refresh puis rejeu sur 401 (R104), session retrouvée au chargement.
+- **R404** `[test]` Les erreurs de l'API s'affichent en français : un message par `code` connu
+  (`INVALID_CREDENTIALS` → « E-mail ou mot de passe incorrect »…), un message par code de `fields` sous le
+  champ concerné (`too_small`, `too_big`, `invalid_format`…), sinon un message générique avec le `code`.
+
+### Écrans
+
+- **R405** `[manuel]` **Connexion** : connexion et inscription sur le même écran (deux onglets). Après
+  succès, le kanban. Un lien « essayer avec le compte de démo » remplit `demo@example.com`.
+- **R406** `[test]` **Kanban** : les candidatures de l'utilisateur (toutes, jusqu'à 100), une colonne par
+  statut dans l'ordre `draft`, `sent`, `viewed`, `interview`, `no_response`, `offer`, puis une colonne
+  « terminées » qui regroupe `accepted`, `declined`, `rejected`. En-tête : libellé et nombre. Une ligne :
+  entreprise, titre de l'offre (ou « candidature spontanée »), depuis combien de jours elle est dans ce
+  statut (`updatedAt`).
+- **R407** `[test]` **Libellés** des statuts : brouillon, envoyée, vue, entretien, sans réponse, offre,
+  acceptée, refusée par moi, refusée.
+- **R408** `[manuel]` Au-dessus du kanban, **« à venir »** : les entretiens futurs (`GET /interviews?upcoming=true`),
+  au plus 3, avec date, heure, entreprise et type. Rien à venir : la bande n'apparaît pas.
+- **R409** `[manuel]` **Nouvelle candidature** : un formulaire court : entreprise (choisie dans la liste, ou
+  un nouveau nom, qui crée l'entreprise d'abord), notes. Elle arrive en brouillon.
+- **R410** `[manuel]` **Fiche** d'une candidature (panneau latéral, adresse `#/applications/:id` pour y
+  revenir) : entreprise, offre, statut ; les boutons des seuls statuts permis (R241) avec un commentaire
+  facultatif ; « annuler le dernier changement » (R246) ; l'historique (le plus récent en haut, « auto »
+  pour `source: automatic`) ; les entretiens et un formulaire d'ajout (date, heure, type, interlocuteur,
+  lieu) ; les notes.
+- **R411** `[manuel]` **En direct** : le front écoute `GET /events` (section 17) et recharge le kanban et la
+  fiche ouverte à chaque `application.status_changed` ou `interview.scheduled`. Ajouter un entretien à
+  une candidature envoyée la fait donc changer de colonne sous les yeux (R248).
+- **R412** `[test]` **Lecture seule** : si `GET /me` ne donne pas `APPLICATION_WRITE`, les actions
+  d'écriture sont masquées et un repère « lecture seule » est affiché (compte de démo).
+
+### Qualité
+
+- **R413** `[manuel]` Accessible au clavier (focus visible en ambre, ordre logique, `Échap` ferme la
+  fiche), contrastes AA (DESIGN.md), libellés visibles, `prefers-reduced-motion` respecté.
+- **R414** `[manuel]` Mobile (moins de 720px) : un sélecteur de statut affiche une colonne à la fois ; la
+  fiche prend tout l'écran. Pas de défilement horizontal de la page.
+- **R415** `[manuel]` Avant de déclarer la version finie : captures Playwright desktop et mobile, clic sur
+  chaque élément interactif, correction des défauts (docs/front-rules.md, étape 3).
+
+**Plus tard** : glisser-déposer entre colonnes, entreprises et offres complètes, page « Aujourd'hui »,
+PWA (roadmap 12-13).

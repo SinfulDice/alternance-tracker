@@ -1,0 +1,60 @@
+/* Every visual value of the front (SPEC R401, apps/front/DESIGN.md "Nuit"). */
+:root {
+  color-scheme: dark; /* native pickers (date, time, select) in dark too */
+  --bg: #16202e;
+  --surface: #1e2a3a;
+  --surface-raised: #253447;
+  --line: #2e3b4e;
+  --text: #f4f1ea;
+  --text-muted: #a9b1bc;
+  --accent: #e8a33d;
+  --on-accent: #16202e;
+  --danger: #e5736a;
+  --success: #7fc8a9;
+
+  --font-sans: 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --tracking-caps: 0.08em;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius: 2px;
+  --line-width: 1px;
+  --bar-width: 2px;
+  --focus-width: 2px;
+  --target: 44px;
+  --content: 720px;
+  --panel: 480px;
+  --column: 176px;
+  --duration: 150ms;
+  --dim: 0.6;
+  --field-min: 140px;
+
+  /* Colour of each status (thin bar, pill border). */
+  --status-draft: var(--text-muted);
+  --status-sent: var(--text);
+  --status-viewed: var(--text);
+  --status-interview: var(--accent);
+  --status-no_response: var(--text-muted);
+  --status-offer: var(--success);
+  --status-accepted: var(--success);
+  --status-declined: var(--text-muted);
+  --status-rejected: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}

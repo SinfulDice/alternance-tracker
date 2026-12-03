@@ -180,7 +180,7 @@ export default tseslint.config(
 
   // --- Web (browser) ---
   {
-    files: ['apps/web/**/*.{ts,tsx}'],
+    files: ['apps/{web,front}/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
   },
 

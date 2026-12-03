@@ -18,6 +18,7 @@ Ordre de lecture conseillé :
 11. [Le cœur métier](11-coeur-metier.md) : contacts, offres, candidatures, les ports entre modules, les suppressions refusées par la base, la machine à états et l'annulation.
 12. [Documentation de l'API (Swagger)](12-documentation-swagger.md) : OpenAPI généré depuis les schémas Zod, `describeRoute`, pourquoi Fastify ne valide pas avec.
 13. [Entretiens et automatismes](13-entretiens-et-automatismes.md) : le module `interviews`, un contexte qui réagit à l'événement d'un autre, le planificateur de tâches.
+14. [Le front](14-front.md) : `apps/front`, le kanban, la fiche, les erreurs en français, le direct par SSE, les jetons de style.
 
 Ces documents expliquent le _comment_ et le _pourquoi_. Les règles exactes (ce que l'API doit faire)
 sont dans `SPEC.md` : en cas de doute, c'est lui qui fait foi.
