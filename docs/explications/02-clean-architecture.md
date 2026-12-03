@@ -317,7 +317,7 @@ même date, et on sait exactement ce que vaudront `createdAt` et `updatedAt`.
   modules ES de Node (le code est compilé en `.js`).
 - Pas de classes (sauf les erreurs, pour `instanceof`) : des fonctions et des factories.
 
-## À l'oral : avantages et limites, honnêtement
+## Avantages et limites, honnêtement
 
 - **Avantages** : le métier se lit sans bruit technique ; il se teste sans base (les tests unitaires de
   `companies` tournent en quelques millisecondes) ; changer d'outil ne touche qu'un adaptateur ; ESLint

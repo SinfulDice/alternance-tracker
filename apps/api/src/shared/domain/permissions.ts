@@ -40,13 +40,17 @@ export const PERMISSIONS = {
   APPLICATION_READ: 1n << 7n,
   /** Create, update, delete one's applications and change their status. Owner: applications. */
   APPLICATION_WRITE: 1n << 8n,
+  /** Read one's interviews. Owner: interviews (SPEC R205). */
+  INTERVIEW_READ: 1n << 9n,
+  /** Create, update, delete one's interviews. Owner: interviews. */
+  INTERVIEW_WRITE: 1n << 10n,
 } as const;
 
 export type PermissionName = keyof typeof PERMISSIONS;
 /** One permission: one of the values above. */
 export type Permission = (typeof PERMISSIONS)[PermissionName];
 
-/** Every bit of the catalog set: 0b1_1111_1111 = 511n. */
+/** Every bit of the catalog set: 0b111_1111_1111 = 2047n. */
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS).reduce((all, p) => all | p, 0n);
 
 /**

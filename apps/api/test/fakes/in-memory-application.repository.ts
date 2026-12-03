@@ -53,6 +53,13 @@ export function inMemoryApplicationRepository() {
         if (changes[i]!.applicationId === id) changes.splice(i, 1);
       }
     },
+    async findStale(statuses, cutoff) {
+      const lastChange = (id: string) =>
+        Math.max(...changes.filter((c) => c.applicationId === id).map((c) => c.at.getTime()));
+      return [...rows.values()].filter(
+        (a) => statuses.includes(a.status) && lastChange(a.id) <= cutoff.getTime(),
+      );
+    },
   };
   return { ...repository, rows, changes };
 }

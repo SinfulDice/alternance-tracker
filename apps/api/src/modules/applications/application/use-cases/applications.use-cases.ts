@@ -5,6 +5,8 @@ import { makeDeleteApplication } from './delete-application.js';
 import { makeGetApplication } from './get-application.js';
 import { makeGetHistory } from './get-history.js';
 import { makeListApplications } from './list-applications.js';
+import { makeMarkStaleApplications } from './mark-stale-applications.js';
+import { makeMoveToInterview } from './move-to-interview.js';
 import { makeUndoStatus } from './undo-status.js';
 import { makeUpdateApplication } from './update-application.js';
 
@@ -19,6 +21,9 @@ export function makeApplicationsUseCases(deps: ApplicationsDeps) {
     changeStatus: makeChangeStatus(deps),
     undoStatus: makeUndoStatus(deps),
     getHistory: makeGetHistory(deps),
+    // Not called through HTTP: by an event (R248) and by a scheduled task (R249).
+    moveToInterview: makeMoveToInterview(deps),
+    markStaleApplications: makeMarkStaleApplications(deps),
   };
 }
 

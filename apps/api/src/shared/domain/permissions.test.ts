@@ -28,8 +28,10 @@ describe('permission catalog', () => {
       OFFER_WRITE: 64n,
       APPLICATION_READ: 128n,
       APPLICATION_WRITE: 256n,
+      INTERVIEW_READ: 512n, // R205: added with the interviews module
+      INTERVIEW_WRITE: 1024n,
     });
-    expect(ALL_PERMISSIONS).toBe(0b1_1111_1111n);
+    expect(ALL_PERMISSIONS).toBe(0b111_1111_1111n);
   });
 
   it('R300: no two permissions share a bit, and each has exactly one bit', () => {

@@ -142,7 +142,7 @@ avec des opérations sur les bits :
 
 Les contacts gardent `COMPANY_READ` / `COMPANY_WRITE` : ils font partie des entreprises.
 
-## Questions possibles à l'oral
+## Questions fréquentes
 
 - _Pourquoi le statut ne se change pas par `PATCH` ?_ Pour que chaque changement passe par la machine à
   états et laisse une ligne d'historique. Un `PATCH` avec `status` répond 400 `unknown_field`.

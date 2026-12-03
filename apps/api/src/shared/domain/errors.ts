@@ -93,7 +93,8 @@ export type NotFoundCode =
   | 'USER_NOT_FOUND'
   | 'CONTACT_NOT_FOUND'
   | 'OFFER_NOT_FOUND'
-  | 'APPLICATION_NOT_FOUND';
+  | 'APPLICATION_NOT_FOUND'
+  | 'INTERVIEW_NOT_FOUND';
 
 export class NotFoundError extends DomainError {
   readonly kind = 'not_found';

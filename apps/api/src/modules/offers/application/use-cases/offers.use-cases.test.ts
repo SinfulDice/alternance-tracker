@@ -14,8 +14,8 @@ import { makeOffersUseCases } from './offers.use-cases.js';
 
 /** Unit tests of the offers (SPEC R188): domain and use cases, fake ports, no database. */
 
-const ANA = { userId: 'user-ana', permissions: 487n }; // user (R301)
-const BOB = { userId: 'user-bob', permissions: 487n };
+const ANA = { userId: 'user-ana', permissions: 2023n }; // user (R301)
+const BOB = { userId: 'user-bob', permissions: 2023n };
 const ACME = '00000000-0000-4000-8000-00000000aaaa';
 
 function setup() {
@@ -121,7 +121,7 @@ describe('offers use cases (no database)', () => {
 
   it('R188 R205: OFFER_READ to read, OFFER_WRITE to write, checked before the data', async () => {
     const { listOffers, createOffer: create } = setup();
-    const demo = { userId: ANA.userId, permissions: 161n };
+    const demo = { userId: ANA.userId, permissions: 673n };
     await expect(listOffers(demo, {})).resolves.toMatchObject({ meta: { total: 0 } });
     await expect(create(demo, { bad: 'body' })).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',

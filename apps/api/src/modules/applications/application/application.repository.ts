@@ -30,6 +30,12 @@ export type ApplicationRepository = {
   saveMove(move: StatusMove): Promise<void>;
   /** The whole history, the oldest first (SPEC R245). */
   history(userId: string, applicationId: string): Promise<StatusChange[]>;
-  /** Deletes the application and its history (SPEC R235). */
+  /** Deletes the application, its history and its interviews (SPEC R235). */
   remove(userId: string, id: string): Promise<void>;
+  /**
+   * SPEC R249: the applications of EVERY user (the only read without a
+   * `userId`: it serves the scheduled task, not a request) whose status is one
+   * of `statuses` and whose last status change is at or before `cutoff`.
+   */
+  findStale(statuses: readonly ApplicationStatus[], cutoff: Date): Promise<Application[]>;
 };

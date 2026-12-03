@@ -362,7 +362,7 @@ describe('links with the other modules', () => {
 
   it('R205: a demo account reads applications and their history, but cannot change them', async () => {
     const created = await application();
-    await setPermissions(me.user.id, 161n);
+    await setPermissions(me.user.id, 673n);
     expect((await call('GET', `/applications/${created.id}/history`)).statusCode).toBe(200);
     const denied = await move(created.id, 'sent');
     expect(denied.statusCode).toBe(403);

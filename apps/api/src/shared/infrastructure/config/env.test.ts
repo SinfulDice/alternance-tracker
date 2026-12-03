@@ -61,4 +61,14 @@ describe('config', () => {
       /REFRESH_TOKEN_TTL_DAYS/,
     );
   });
+
+  it('R290: scheduled tasks on by default, every 60 minutes; JOBS_ENABLED=false turns them off', () => {
+    expect(loadConfig(validEnv)).toMatchObject({ JOBS_ENABLED: true, JOBS_INTERVAL_MINUTES: 60 });
+    expect(loadConfig({ ...validEnv, JOBS_ENABLED: 'false' }).JOBS_ENABLED).toBe(false);
+    expect(loadConfig({ ...validEnv, JOBS_INTERVAL_MINUTES: '5' }).JOBS_INTERVAL_MINUTES).toBe(5);
+    expect(() => loadConfig({ ...validEnv, JOBS_ENABLED: 'maybe' })).toThrowError(/JOBS_ENABLED/);
+    expect(() => loadConfig({ ...validEnv, JOBS_INTERVAL_MINUTES: '0' })).toThrowError(
+      /JOBS_INTERVAL_MINUTES/,
+    );
+  });
 });

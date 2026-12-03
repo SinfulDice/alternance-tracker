@@ -278,7 +278,7 @@ describe('contacts use cases (no database)', () => {
   it('R188 R205: contacts need COMPANY_READ to read and COMPANY_WRITE to write', async () => {
     const { createCompany, createContact, listContacts } = setup();
     const acme = await createCompany(ANA, { name: 'Acme' });
-    const demo = { userId: ANA.userId, permissions: 161n };
+    const demo = { userId: ANA.userId, permissions: 673n };
 
     await expect(listContacts(demo, { id: acme.id }, {})).resolves.toMatchObject({
       meta: { total: 0 },

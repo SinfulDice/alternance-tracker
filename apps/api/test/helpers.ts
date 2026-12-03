@@ -18,6 +18,7 @@ export async function resetDatabase(): Promise<void> {
   }
   // Children first: a company or a session cannot outlive its user, and an
   // offer or an application blocks the deletion of its company (R213).
+  await prisma.interview.deleteMany();
   await prisma.statusChange.deleteMany();
   await prisma.application.deleteMany();
   await prisma.offer.deleteMany();

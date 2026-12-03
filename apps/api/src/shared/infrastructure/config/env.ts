@@ -27,6 +27,17 @@ const envSchema = z.object({
   SMTP_HOST: z.string().min(1).default('localhost'),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
   MAIL_FROM: z.string().min(1).default('Alternance Tracker <no-reply@alternance.local>'),
+  // Scheduled tasks (SPEC R290): on by default, every hour. Only `server.ts` starts them.
+  JOBS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  JOBS_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60)
+    .default(60),
 });
 
 export type Config = z.infer<typeof envSchema>;

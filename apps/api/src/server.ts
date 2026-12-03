@@ -3,7 +3,10 @@ import { config } from './shared/infrastructure/config/env.js';
 import { disconnectDatabase } from './shared/infrastructure/db/prisma.js';
 
 // Entry point: builds the app and starts listening.
-const app = buildApp();
+// The scheduled tasks run only here, never in the tests (SPEC R290).
+const app = buildApp({
+  jobs: config.JOBS_ENABLED ? { intervalMs: config.JOBS_INTERVAL_MINUTES * 60_000 } : undefined,
+});
 
 // When the app closes, also release the database connections.
 app.addHook('onClose', async () => {

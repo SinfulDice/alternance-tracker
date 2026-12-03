@@ -318,7 +318,7 @@ terminal de `pnpm dev` affiche `ERROR … Notification mail failed`.
   `EventSubscriber`, et on le branchera dans les fichiers de composition. C'est exactement l'intérêt d'un port.
 - **Un mail à chaque connexion** : c'est le comportement d'une alerte de sécurité, mais il est bavard.
 
-## À retenir pour l'oral
+## À retenir
 
 - « Un module **annonce** ce qui s'est passé sur un bus d'événements, sans savoir qui écoute. Le module
   `notifications` écoute et envoie les mails. `identity` ne connaît pas les mails, et ESLint l'interdit

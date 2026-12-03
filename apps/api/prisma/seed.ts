@@ -7,6 +7,9 @@ import {
   type StatusMove,
 } from '../src/modules/applications/domain/application.js';
 import { prismaApplicationRepository } from '../src/modules/applications/infrastructure/prisma-application.repository.js';
+import { createInterviewSchema } from '../src/modules/interviews/application/interviews.schemas.js';
+import { createInterview } from '../src/modules/interviews/domain/interview.js';
+import { prismaInterviewRepository } from '../src/modules/interviews/infrastructure/prisma-interview.repository.js';
 import {
   createCompanySchema,
   createContactSchema,
@@ -327,8 +330,46 @@ if ((await prisma.offer.count({ where: { userId: user.id } })) === 0) {
   coreLine = `${contacts.length} contacts, ${offers.length} offers, ${applications.length} applications created`;
 }
 
+// --- interviews (SPEC R296): 2, on the application already at `interview` ---
+// Its own check, so a database seeded before the interviews gets them too.
+// Inserted directly: no event, so the status does not move (it is already `interview`).
+let interviewLine = 'interviews already there';
+const garonne = await prisma.application.findFirst({
+  where: { userId: user.id, company: { name: 'Garonne Digital' } },
+});
+if (garonne && (await prisma.interview.count({ where: { userId: user.id } })) === 0) {
+  const interviews = [
+    {
+      scheduledAt: daysAgo(14).toISOString(),
+      type: 'phone',
+      interviewer: 'Léa Martin',
+      report: 'Échange de 20 minutes sur le parcours. Second entretien proposé avec l’équipe.',
+    },
+    {
+      scheduledAt: daysAgo(-3).toISOString(), // in 3 days
+      type: 'on_site',
+      interviewer: 'Léa Martin et le lead technique',
+      location: '12 quai des Chartrons, Bordeaux',
+      preparation: 'Revoir le projet de cours (API Fastify) et préparer une démo de 5 minutes.',
+    },
+  ];
+  for (const raw of interviews) {
+    await prismaInterviewRepository.insert(
+      createInterview({
+        id: uuidGenerator.newId(),
+        userId: user.id,
+        applicationId: garonne.id,
+        fields: createInterviewSchema.parse(raw),
+        now: daysAgo(15),
+      }),
+    );
+  }
+  interviewLine = `${interviews.length} interviews created`;
+}
+
 console.log(
   `Seed done for ${DEMO_USER.email} (password: ${DEMO_USER.password}, read only): ` +
-    `${created} companies created, ${companies.length - created} already there; ${coreLine}; ${adminLine}.`,
+    `${created} companies created, ${companies.length - created} already there; ${coreLine}; ` +
+    `${interviewLine}; ${adminLine}.`,
 );
 await disconnectDatabase();

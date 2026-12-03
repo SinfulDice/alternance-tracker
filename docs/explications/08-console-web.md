@@ -1,7 +1,7 @@
 # 8. La console web (`apps/web`)
 
-Une page pour **appeler l'API depuis le navigateur**, à la place de `curl` : pratique pour développer, et
-pour la démo à l'oral. Ce n'est **pas** le vrai front : il viendra plus tard, avec un vrai design (voir
+Une page pour **appeler l'API depuis le navigateur**, à la place de `curl` : pratique pour développer et
+pour faire une démo. Ce n'est **pas** le vrai front : il viendra plus tard, avec un vrai design (voir
 « Règles front » dans `CLAUDE.md`). Les règles exactes sont dans `SPEC.md`, section 10 (R100 à R107).
 
 ```bash
@@ -241,7 +241,7 @@ un parcours de 17 étapes, plus des captures en ordinateur et en mobile (pas de 
 Ce parcours a trouvé deux défauts, corrigés : le formulaire de création ne se vidait pas, et la colonne de
 droite disparaissait au défilement.
 
-## À retenir pour l'oral
+## À retenir
 
 - « La console passe par le proxy de Vite : même origine, donc pas de CORS, et le cookie de refresh
   fonctionne tel quel. »

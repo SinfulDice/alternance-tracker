@@ -162,9 +162,33 @@ describe('GET /api/v1/events', () => {
     stream.close();
   });
 
+  it('R298: a new interview reaches the stream, without the userId', async () => {
+    const ana = await registerUser(app);
+    const stream = await openStream(ana);
+    const company = (await inject(ana, 'POST', '/companies', { name: 'Acme' })).json().data;
+    const application = (
+      await inject(ana, 'POST', '/applications', { companyId: company.id })
+    ).json().data;
+    const interview = (
+      await inject(ana, 'POST', `/applications/${application.id}/interviews`, {
+        scheduledAt: '2026-12-10T09:30:00.000Z',
+        type: 'phone',
+      })
+    ).json().data;
+
+    await vi.waitFor(() => expect(stream.events()).toContain('interview.scheduled'));
+    expect(stream.dataOf('interview.scheduled')).toEqual({
+      interviewId: interview.id,
+      applicationId: application.id,
+      scheduledAt: '2026-12-10T09:30:00.000Z',
+    });
+    expect(stream.text()).not.toContain(ana.user.id);
+    stream.close();
+  });
+
   it('R323: a demo account (read only) may listen too', async () => {
     const demo = await registerUser(app);
-    await setPermissions(demo.user.id, 161n);
+    await setPermissions(demo.user.id, 673n);
     const stream = await openStream(demo);
     expect(stream.response.status).toBe(200);
     stream.close();
@@ -172,7 +196,7 @@ describe('GET /api/v1/events', () => {
 
   it('R324: when the account is suspended, the stream sends user.role_changed then closes', async () => {
     const admin = await registerUser(app);
-    await setPermissions(admin.user.id, 511n);
+    await setPermissions(admin.user.id, 2047n);
     const ana = await registerUser(app);
     const stream = await openStream(ana);
 

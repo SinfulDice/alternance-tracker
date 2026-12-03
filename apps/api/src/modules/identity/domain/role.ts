@@ -14,16 +14,19 @@ const {
   OFFER_WRITE,
   APPLICATION_READ,
   APPLICATION_WRITE,
+  INTERVIEW_READ,
+  INTERVIEW_WRITE,
 } = PERMISSIONS;
 
 /** Every `_READ` of the business modules (SPEC R205). */
-const READ_ALL = COMPANY_READ | OFFER_READ | APPLICATION_READ; // 161
+const READ_ALL = COMPANY_READ | OFFER_READ | APPLICATION_READ | INTERVIEW_READ; // 673
 
 export const ROLES = {
   suspended: 0n,
-  demo: READ_ALL, // 161: read only
-  user: READ_ALL | COMPANY_WRITE | OFFER_WRITE | APPLICATION_WRITE | PROFILE_WRITE, // 487
-  admin: ALL_PERMISSIONS, // 511: every permission of the catalog
+  demo: READ_ALL, // 673: read only
+  user:
+    READ_ALL | COMPANY_WRITE | OFFER_WRITE | APPLICATION_WRITE | INTERVIEW_WRITE | PROFILE_WRITE, // 2023
+  admin: ALL_PERMISSIONS, // 2047: every permission of the catalog
 } as const;
 
 /** SPEC R301, R311, R312: the role names, for `?role=` and `PATCH /admin/users/:id`. */

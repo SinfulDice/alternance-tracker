@@ -80,7 +80,7 @@ qu'avant.
 Le plus utile : la liste des routes vient de **Fastify lui-même** (le hook `onRoute`), pas d'une liste
 écrite à la main. Si quelqu'un ajoute une route sans `describeRoute`, le test R330 échoue en la nommant.
 
-## À l'oral
+## Questions fréquentes
 
 - _Pourquoi pas une doc écrite à la main ?_ Elle se désynchronise. Ici, changer un schéma Zod change la doc.
 - _Pourquoi ne pas laisser Fastify valider avec ces schémas ?_ Une seule validation, dans les cas d'usage,

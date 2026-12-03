@@ -15,12 +15,15 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 
 - [x] **Cœur métier, lot v1** (2026-11-29, SPEC section 15) : contacts, `offers`, `applications` avec la
       machine à états, l'historique et l'annulation ; ports entre modules (R202) ; permissions par module (R205).
+- [x] **Cœur métier, lot v2** (2026-12-03) : `interviews` ; passages automatiques de statut (R248 par
+      événement, R249 par tâche planifiée) ; planificateur (R290).
 
 ## À venir : le cœur (cours)
 
-1. **CRUD des autres modules** : `interviews`, `reminders`, `documents` (SPEC section 15, « plus tard »).
+1. **CRUD des autres modules** : ~~`interviews`~~ (fait le 2026-12-03), `reminders`, `documents` (SPEC
+   section 15, « plus tard »).
 2. ~~Relations entre modules~~ : faites (ports `CompanyLookup`, `OfferLookup`, `ContactLookup`).
-3. ~~Machine à états~~ : faite. Restent les passages automatiques (R248, R249).
+3. ~~Machine à états~~ : faite, avec les passages automatiques (R248, R249) le 2026-12-03.
 4. ~~Authentification et multi-utilisateurs~~ : faite (voir « Fait »). Chaque nouveau module ajoute un
    `userId` à sa table et filtre dessus dans son adaptateur Prisma, comme `companies`.
 5. **Statistiques** (`insights`), en lecture seule.
@@ -30,7 +33,8 @@ après. Rien de ce qui est sous « À venir » n'est codé.
 6. ~~**Bus d'événements interne** (`shared/infrastructure/events`)~~ : fait le 2026-11-18, avec les premiers mails
    (module `notifications` : bienvenue, nouvelle connexion, profil modifié). `application.status_changed`
    est publié depuis le 2026-11-29.
-7. **Relances automatiques** par tâches planifiées (`src/jobs`).
+7. **Relances automatiques** : le planificateur existe (`shared/infrastructure/scheduler/`, R290) ; reste
+   le module `reminders` (R260–R264).
 8. **Récap quotidien** par Discord ou email.
 9. **Export calendrier** `.ics` des entretiens et relances.
 10. **Import d'offres** : extension Chrome qui envoie la page à l'API, puis un LLM local (Ollama)

@@ -78,8 +78,17 @@ export const prismaApplicationRepository = {
   },
 
   async remove(userId, id) {
-    // The history goes with it (`onDelete: Cascade`, SPEC R235).
+    // The history and the interviews go with it (`onDelete: Cascade`, SPEC R235).
     await prisma.application.delete({ where: { id, userId } });
+  },
+
+  async findStale(statuses, cutoff) {
+    // "The last change is at or before the cutoff" = "no change after it" (R249).
+    const rows = await prisma.application.findMany({
+      where: { status: { in: [...statuses] }, history: { none: { at: { gt: cutoff } } } },
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map(toApplication);
   },
 } satisfies ApplicationRepository;
 

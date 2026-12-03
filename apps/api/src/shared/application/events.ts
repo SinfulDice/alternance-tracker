@@ -28,7 +28,7 @@ export type AppEvents = {
   'company.deleted': { userId: string; companyId: string; name: string };
   /**
    * The status of an application changed (SPEC R247, R295): by the user, by
-   * an undo, or (later) automatically. Not published for the creation.
+   * an undo, or automatically (R248, R249). Not published for the creation.
    */
   'application.status_changed': {
     userId: string;
@@ -38,6 +38,13 @@ export type AppEvents = {
     to: string;
     source: 'user' | 'automatic' | 'undo';
     at: Date;
+  };
+  /** An interview was added to an application (SPEC R252, R295). `applications` reacts (R248). */
+  'interview.scheduled': {
+    userId: string;
+    interviewId: string;
+    applicationId: string;
+    scheduledAt: Date;
   };
 };
 

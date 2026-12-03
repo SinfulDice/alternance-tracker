@@ -6,8 +6,8 @@ import { makeApplicationsUseCases } from './applications.use-cases.js';
 
 /** Unit tests of the applications use cases (SPEC R188): fake ports, no database. */
 
-const ANA = { userId: 'user-ana', permissions: 487n };
-const BOB = { userId: 'user-bob', permissions: 487n };
+const ANA = { userId: 'user-ana', permissions: 2023n };
+const BOB = { userId: 'user-bob', permissions: 2023n };
 const ACME = '00000000-0000-4000-8000-00000000aaaa';
 const OTHER = '00000000-0000-4000-8000-00000000bbbb';
 const OFFER = '00000000-0000-4000-8000-00000000cccc';
@@ -180,7 +180,7 @@ describe('applications use cases (no database)', () => {
     await expect(getApplication(BOB, { id: app.id })).rejects.toMatchObject({
       code: 'APPLICATION_NOT_FOUND',
     });
-    const demo = { userId: ANA.userId, permissions: 161n };
+    const demo = { userId: ANA.userId, permissions: 673n };
     await expect(listApplications(demo, {})).resolves.toMatchObject({ meta: { total: 1 } });
     await expect(changeStatus(demo, { id: app.id }, {})).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',

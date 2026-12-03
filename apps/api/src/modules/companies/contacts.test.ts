@@ -186,7 +186,7 @@ describe('contacts', () => {
   it('R205 R309: a demo account reads contacts but cannot write them', async () => {
     const acme = await company();
     const lea = await contact(acme);
-    await setPermissions(me.user.id, 161n); // demo
+    await setPermissions(me.user.id, 673n); // demo
 
     expect((await call('GET', `/contacts/${lea.id}`)).statusCode).toBe(200);
     const denied = await call('PATCH', `/contacts/${lea.id}`, { firstName: 'X' });

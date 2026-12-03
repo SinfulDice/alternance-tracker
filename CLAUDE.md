@@ -1,7 +1,7 @@
 # b3-internship-tracker-api
 
 Mode : prof
-Cours : back-end B3 — rendu : vendredi 2026-12-04 avant 15 h 13 — seul (modalités : `consignes/rendu.md`)
+Cours : back-end B3 — rendu : vendredi 2026-12-04 avant 15 h 13 — seul (modalités : `consignes/rendu.md`, grille de notation : `consignes/notation.md`)
 API (puis front) de suivi d'une recherche d'alternance : entreprises, offres, candidatures, entretiens, relances, documents, statistiques. D'abord projet de cours, ensuite outil personnel.
 
 ## Consignes

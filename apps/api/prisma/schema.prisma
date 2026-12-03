@@ -27,7 +27,7 @@ model User {
   name         String   @db.VarChar(100)
   passwordHash String   @map("password_hash") // argon2id, never the password itself (SPEC R113)
   // One bit per permission (SPEC R300-R303). 487 = the "user" role (R301).
-  permissions  BigInt   @default(487)
+  permissions  BigInt   @default(2023)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -37,6 +37,7 @@ model User {
   offers        Offer[]
   applications  Application[]
   statusChanges StatusChange[]
+  interviews    Interview[]
 
   @@map("users")
 }
@@ -216,11 +217,12 @@ model Application {
   createdAt DateTime            @map("created_at")
   updatedAt DateTime            @map("updated_at")
 
-  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  company Company        @relation(fields: [companyId], references: [id], onDelete: NoAction)
-  offer   Offer?         @relation(fields: [offerId], references: [id], onDelete: NoAction)
-  contact Contact?       @relation(fields: [contactId], references: [id], onDelete: NoAction)
-  history StatusChange[]
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: NoAction)
+  offer      Offer?         @relation(fields: [offerId], references: [id], onDelete: NoAction)
+  contact    Contact?       @relation(fields: [contactId], references: [id], onDelete: NoAction)
+  history    StatusChange[]
+  interviews Interview[]
 
   @@index([userId, updatedAt])
   @@index([companyId])
@@ -246,4 +248,32 @@ model StatusChange {
 
   @@index([applicationId, seq])
   @@map("status_changes")
+}
+
+enum InterviewType {
+  phone
+  video
+  on_site
+}
+
+// An interview of an application (SPEC R250). Deleted with its application (R235).
+model Interview {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String        @map("user_id") @db.Uuid
+  applicationId String        @map("application_id") @db.Uuid
+  scheduledAt   DateTime      @map("scheduled_at")
+  type          InterviewType
+  interviewer   String?       @db.VarChar(200)
+  location      String?       @db.VarChar(500)
+  preparation   String?       @db.VarChar(5000)
+  report        String?       @db.VarChar(5000)
+  createdAt     DateTime      @map("created_at")
+  updatedAt     DateTime      @map("updated_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, scheduledAt])
+  @@index([applicationId, scheduledAt])
+  @@map("interviews")
 }

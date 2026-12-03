@@ -15,7 +15,7 @@ import { userResponseSchema } from './interface/http/identity.response-schemas.j
 /** HTTP tests of the roles and permission bits (SPEC section 16, R300-R315). */
 
 const API = '/api/v1';
-const ROLE = { suspended: 0n, demo: 161n, user: 487n, admin: 511n } as const;
+const ROLE = { suspended: 0n, demo: 673n, user: 2023n, admin: 2047n } as const;
 
 let app: FastifyInstance;
 
@@ -55,12 +55,12 @@ function expectError(
 }
 
 describe('accounts and permission bits', () => {
-  it('R303 R304: a new account is stored with 487 (user); sending a role at register → 400', async () => {
+  it('R303 R304: a new account is stored with 2023 (user); sending a role at register → 400', async () => {
     const ana = await account();
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
-    expect(row.permissions).toBe(487n);
+    expect(row.permissions).toBe(2023n);
 
-    for (const extra of [{ role: 'admin' }, { permissions: 511 }]) {
+    for (const extra of [{ role: 'admin' }, { permissions: 2047 }]) {
       const response = await app.inject({
         method: 'POST',
         url: `${API}/auth/register`,
@@ -85,6 +85,8 @@ describe('accounts and permission bits', () => {
         'OFFER_WRITE',
         'APPLICATION_READ',
         'APPLICATION_WRITE',
+        'INTERVIEW_READ',
+        'INTERVIEW_WRITE',
       ],
     });
 
@@ -101,6 +103,8 @@ describe('accounts and permission bits', () => {
       'OFFER_WRITE',
       'APPLICATION_READ',
       'APPLICATION_WRITE',
+      'INTERVIEW_READ',
+      'INTERVIEW_WRITE',
     ]);
   });
 });
@@ -241,7 +245,7 @@ describe('administration', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().data).toMatchObject({ id: ana.user.id, role: 'demo' });
     const row = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
-    expect(row.permissions).toBe(161n);
+    expect(row.permissions).toBe(673n);
     expect(row.updatedAt.getTime()).toBeGreaterThan(row.createdAt.getTime());
   });
 

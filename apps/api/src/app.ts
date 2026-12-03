@@ -6,6 +6,7 @@ import { companiesModule } from './modules/companies/companies.module.js';
 import type { DatabasePing } from './modules/health/application/database-ping.js';
 import { healthModule } from './modules/health/health.module.js';
 import { identityModule } from './modules/identity/identity.module.js';
+import { interviewsModule } from './modules/interviews/interviews.module.js';
 import {
   type Mailer,
   registerNotifications,
@@ -14,6 +15,7 @@ import { offersModule } from './modules/offers/offers.module.js';
 import { realtimeModule } from './modules/realtime/realtime.module.js';
 import { config } from './shared/infrastructure/config/env.js';
 import { newRequestId } from './shared/infrastructure/request-id.js';
+import { startScheduler } from './shared/infrastructure/scheduler/scheduler.js';
 import { registerAuth } from './shared/interface/http/auth.js';
 import { registerErrorHandling } from './shared/interface/http/error-handler.js';
 
@@ -26,6 +28,11 @@ export type AppOptions = {
   mailer?: Mailer;
   /** Time between two heartbeats of the live stream (SPEC R325). Tests make it short. */
   livePingIntervalMs?: number;
+  /**
+   * Starts the scheduled tasks (SPEC R290). Only `server.ts` gives it (when
+   * `JOBS_ENABLED`): tests never run them unless they ask for it.
+   */
+  jobs?: { intervalMs: number };
 };
 
 /**
@@ -63,6 +70,11 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     offers: offers.lookups,
     contacts: companies.lookups,
   });
+  const interviews = interviewsModule({ applications: applications.lookups });
+  // Contexts talk through events too (SPEC R248): `applications` reacts to
+  // `interview.scheduled`, published by `interviews`. Neither imports the other.
+  applications.listen(app);
+  if (options.jobs) registerJobs(app, applications.jobs, options.jobs.intervalMs);
   const realtime = realtimeModule({ pingIntervalMs: options.livePingIntervalMs });
 
   // Everything is served under /api/v1 (SPEC R15).
@@ -84,6 +96,8 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
         protectedApi.register(companies.contactRoutes, { prefix: '/contacts' });
         protectedApi.register(offers.routes, { prefix: '/offers' });
         protectedApi.register(applications.routes, { prefix: '/applications' });
+        protectedApi.register(interviews.applicationRoutes, { prefix: '/applications' });
+        protectedApi.register(interviews.routes, { prefix: '/interviews' });
         // The live stream (SPEC section 17): protected like the others.
         protectedApi.register(realtime.routes, { prefix: '/events' });
       });
@@ -113,7 +127,7 @@ function registerApiDocs(app: FastifyInstance): void {
         title: 'Internship tracker API',
         version: '1.0.0',
         description:
-          'Track an apprenticeship search: companies, contacts, offers, applications. ' +
+          'Track an apprenticeship search: companies, contacts, offers, applications, interviews. ' +
           'Log in with `POST /auth/login`, then click "Authorize" and paste the `accessToken`.',
       },
       components: {
@@ -127,6 +141,27 @@ function registerApiDocs(app: FastifyInstance): void {
     }),
   });
   app.register(swaggerUi, { routePrefix: '/api/v1/docs' });
+}
+
+/**
+ * SPEC R290: runs the scheduled tasks at start, then every `intervalMs`.
+ * Each result and each failure is logged; the scheduler stops when the app closes.
+ */
+function registerJobs(
+  app: FastifyInstance,
+  jobs: Parameters<typeof startScheduler>[0]['jobs'],
+  intervalMs: number,
+): void {
+  let stop = () => {};
+  app.addHook('onReady', async () => {
+    stop = startScheduler({
+      jobs,
+      intervalMs,
+      onDone: (job, result) => app.log.info({ job, result }, 'Scheduled task done'),
+      onError: (job, error) => app.log.error({ err: error, job }, 'Scheduled task failed'),
+    });
+  });
+  app.addHook('onClose', async () => stop());
 }
 
 /**

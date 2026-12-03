@@ -13,7 +13,7 @@ d'une candidature. C'est de la documentation : les entités marquées « oui » 
 | `JobOffer`      | `offers`       | Une annonce d'alternance repérée (`Offer` dans le code)    | **oui**   |
 | `Application`   | `applications` | Une candidature envoyée (ou en préparation)                | **oui**   |
 | `StatusHistory` | `applications` | Une ligne par changement de statut (`StatusChange`)        | **oui**   |
-| `Interview`     | `interviews`   | Un entretien pour une candidature                          | plus tard |
+| `Interview`     | `interviews`   | Un entretien pour une candidature                          | **oui**   |
 | `Reminder`      | `reminders`    | Une relance à faire à une date donnée                      | plus tard |
 | `Document`      | `documents`    | Un CV ou une lettre, avec sa version                       | plus tard |
 
@@ -93,7 +93,8 @@ Règles (SPEC R242–R247) :
 - Un passage interdit, ou vers le même statut, renvoie 409 `INVALID_STATUS_TRANSITION`.
 - `POST /applications/:id/status/undo` annule le dernier changement pas encore annulé (409 `NOTHING_TO_UNDO`).
 - Chaque changement publie `application.status_changed`, transmis au flux en direct.
-- Plus tard : `no_response` automatique après 21 jours (R249), passage à `interview` quand un entretien
-  est ajouté (R248).
+- Automatique (source `automatic`) : passage à `interview` quand un entretien est ajouté à une candidature
+  `sent`, `viewed` ou `no_response` (R248) ; `no_response` quand une candidature `sent` ou `viewed` n'a
+  pas changé depuis 21 jours (R249, tâche planifiée toutes les heures).
 
 Explication : `docs/explications/11-coeur-metier.md`.

@@ -200,7 +200,7 @@ jamais renvoyée au client**.
 
 ## 10. Web : console de test de l'API _(validée le 2026-11-18)_
 
-`apps/web` est un **outil pour appeler l'API** depuis le navigateur, à la place de `curl` (développement, démo à l'oral). Ce n'est **pas** le vrai front : celui-ci viendra plus tard, avec la méthode des « Règles front » (`CLAUDE.md`).
+`apps/web` est un **outil pour appeler l'API** depuis le navigateur, à la place de `curl` (développement, démo). Ce n'est **pas** le vrai front : celui-ci viendra plus tard, avec la méthode des « Règles front » (`CLAUDE.md`).
 
 - **R100** `[manuel]` Vite + React + TypeScript. **Aucun design** : les styles par défaut du navigateur (police, champs, boutons natifs). Un seul fichier CSS, limité à la mise en page (espacements, colonnes, largeur) : aucune couleur, aucune police, aucune ombre. _(Modifiée le 2026-11-18 : le squelette devient une console de test.)_
 - **R102** `[test]` Tous les appels passent par une seule fonction cliente (`src/api/client.ts`), qui renvoie le statut HTTP et le corps JSON **tels quels**. La page affiche toujours la **dernière réponse brute** (méthode, URL, statut, JSON) : on voit exactement le format `{ data, meta }` ou `{ code, message, fields?, details? }`. _(Modifiée le 2026-11-25 : format du cours.)_
@@ -367,9 +367,11 @@ l'API (routes, réponses, erreurs, cookies, mails) ne change pas.
 
 **Lot v1 (validé le 2026-11-29, pour le rendu du 4/12)** : R200–R205, R210–R213, R220–R225, R230–R247,
 R296 (contacts, offres et candidatures seulement) et R298 (seulement `application.status_changed`).
-**Plus tard** : entretiens, relances, documents, statistiques et tâches planifiées (R248, R249, R250–R291,
-R295 sauf `application.status_changed`). En attendant, R213 et R235 ne suppriment que ce qui existe
-(contacts ; historique).
+**Lot v2 (validé le 2026-12-03, pour le rendu du 4/12)** : entretiens et tâches planifiées : R248, R249,
+R250–R252, R290–R291 (sans R263 ni `notifyDueReminders`), R295 et R298 pour `interview.scheduled`,
+R296 pour les 2 entretiens.
+**Plus tard** : relances, documents, statistiques (R253–R289, R295 et R298 pour `reminder.due`). En
+attendant, R213 et R235 ne suppriment que ce qui existe (contacts ; historique, entretiens).
 
 Décisions prises avec l'auteur le 2026-11-25 : tout le cœur d'un coup ; retour arrière possible vers le
 statut précédent ; une entreprise qui a des offres ou des candidatures ne se supprime pas (409) ; vrais
@@ -384,7 +386,7 @@ Le reste (marqué **⚠ CHOIX**) est proposé par Claude.
 - **R201** `[test]` Isolation (R150–R153) : chaque nouvelle table a un `userId`. L'objet d'un autre utilisateur donne 404 avec son propre `code`. Un id d'un autre utilisateur envoyé dans un corps (`companyId`, `offerId`, `contactId`, `applicationId`, `documentId`) donne 404 avec le `code` de l'objet visé (ex. `COMPANY_NOT_FOUND`).
 - **R202** `[lint]` Un module qui a besoin d'un autre déclare un **port** dans son `application/` (ex. `CompanyLookup` dans `offers`) ; `app.ts` le branche sur l'adaptateur de l'autre module (R13). Aucun import entre modules.
 - **R203** `[test]` Mêmes conventions que `companies` pour toutes les nouvelles routes : champ inconnu → 400 (R67, y compris `id`, `userId`, les dates gérées par le serveur et `status`) ; `:id` qui n'est pas un uuid → 400 (R72) ; `PATCH` avec `{}` → 400 (R74) ; `null` vide un champ facultatif (R75) ; textes sans les espaces autour, un texte facultatif vide est refusé (R65) ; `DELETE` → 200 `data: { "deleted": true }` (R29) ; réponses `{ data, meta }` (R28) ; listes paginées (R40–R43) ; le presenter choisit chaque champ renvoyé (R82).
-- **R205** `[test]` **⚠ CHOIX** Permissions (section 16, ajoutée le 2026-11-29) : chaque nouveau module a un bit `_READ` et un bit `_WRITE` à la suite du catalogue R300, ajoutés **avec leur module** : `OFFER_READ` (bit 5), `OFFER_WRITE` (6), `APPLICATION_READ` (7), `APPLICATION_WRITE` (8) dans le lot v1 ; plus tard `INTERVIEW_*`, `REMINDER_*`, `DOCUMENT_*`, `INSIGHTS_READ`. Les contacts utilisent `COMPANY_READ` / `COMPANY_WRITE`. `demo` reçoit tous les `_READ`, `user` les `_READ` et `_WRITE`, `admin` tout. Sans la permission → 403 `PERMISSION_DENIED` (R308), contrôlée dans le cas d'usage.
+- **R205** `[test]` **⚠ CHOIX** Permissions (section 16, ajoutée le 2026-11-29) : chaque nouveau module a un bit `_READ` et un bit `_WRITE` à la suite du catalogue R300, ajoutés **avec leur module** : `OFFER_READ` (bit 5), `OFFER_WRITE` (6), `APPLICATION_READ` (7), `APPLICATION_WRITE` (8) dans le lot v1 ; `INTERVIEW_READ` (9), `INTERVIEW_WRITE` (10) dans le lot v2 ; plus tard `REMINDER_*`, `DOCUMENT_*`, `INSIGHTS_READ`. Les contacts utilisent `COMPANY_READ` / `COMPANY_WRITE`. `demo` reçoit tous les `_READ`, `user` les `_READ` et `_WRITE`, `admin` tout. Sans la permission → 403 `PERMISSION_DENIED` (R308), contrôlée dans le cas d'usage.
 - **R204** `[test]` **⚠ CHOIX** Un **instant** (`scheduledAt`) s'envoie en ISO 8601 avec son fuseau (`2026-12-03T14:00:00+01:00`) et revient en UTC (`…Z`). Un **jour** (`dueOn`, `publishedAt`) s'écrit `YYYY-MM-DD`. « Aujourd'hui » et les semaines se comptent à l'heure de Paris (`Europe/Paris`).
 
 ### Contacts (dans le module `companies`)
@@ -527,8 +529,10 @@ annulé.)_
   | 6   | `OFFER_WRITE`       | 64     | créer, modifier, supprimer ses offres         | `offers`       |
   | 7   | `APPLICATION_READ`  | 128    | lire ses candidatures et leur historique      | `applications` |
   | 8   | `APPLICATION_WRITE` | 256    | créer, modifier, supprimer, changer le statut | `applications` |
+  | 9   | `INTERVIEW_READ`    | 512    | voir les entretiens                           | `interviews`   |
+  | 10  | `INTERVIEW_WRITE`   | 1024   | créer, modifier, supprimer un entretien       | `interviews`   |
 
-  _(Bits 5 à 8 ajoutés le 2026-11-29 : cœur métier, R205.)_
+  _(Bits 5 à 8 ajoutés le 2026-11-29 : cœur métier ; bits 9 et 10 le 2026-12-03 : entretiens, R205.)_
 
   **Un bit ne change jamais de numéro, et un bit supprimé n'est jamais réutilisé** : les nombres déjà en base
   deviendraient faux. Une nouvelle permission prend le bit libre suivant, et seulement quand son module
@@ -536,13 +540,16 @@ annulé.)_
 
 - **R301** `[test]` Les rôles, dans `modules/identity/domain/role.ts`, tous attribuables :
 
-  | Rôle        | Permissions                                      | Valeur |
-  | ----------- | ------------------------------------------------ | ------ |
-  | `suspended` | aucune                                           | 0      |
-  | `demo`      | `COMPANY_READ`, `OFFER_READ`, `APPLICATION_READ` | 161    |
-  | `user`      | les `_READ` et `_WRITE`, `PROFILE_WRITE`         | 487    |
-  | `admin`     | toutes                                           | 511    |
+  | Rôle        | Permissions                              | Valeur |
+  | ----------- | ---------------------------------------- | ------ |
+  | `suspended` | aucune                                   | 0      |
+  | `demo`      | tous les `_READ`                         | 673    |
+  | `user`      | les `_READ` et `_WRITE`, `PROFILE_WRITE` | 2023   |
+  | `admin`     | toutes                                   | 2047   |
 
+  _(Valeurs changées le 2026-12-03 par R205 : bits 9 `INTERVIEW_READ` et 10 `INTERVIEW_WRITE`. La
+  migration `interviews` les donne à qui avait `APPLICATION_READ` / `APPLICATION_WRITE` : `demo`
+  161 → 673, `user` 487 → 2023, `admin` 511 → 2047.)_
   _(Valeurs changées le 2026-11-29 par R205 : avant, `demo` 1, `user` 7, `admin` 31. La migration
   `core_permissions` ajoute les nouveaux bits aux comptes existants : qui avait `COMPANY_READ` reçoit
   `OFFER_READ` et `APPLICATION_READ`, qui avait `COMPANY_WRITE` reçoit `OFFER_WRITE` et `APPLICATION_WRITE`.)_
@@ -555,11 +562,11 @@ annulé.)_
   `(mask & (a | b)) !== 0n`), `grant` (`|`), `revoke` (`& ~`), `permissionNames(mask)` (la liste des noms,
   dans l'ordre des bits), et `roleOf(mask)` (le nom du rôle dont la valeur est exactement celle-là, sinon
   `custom`).
-- **R303** `[test]` En base, `users.permissions` est un `BIGINT NOT NULL DEFAULT 487` (7 avant le 2026-11-29) (64 bits, comme le
+- **R303** `[test]` En base, `users.permissions` est un `BIGINT NOT NULL DEFAULT 2023` (487 avant le 2026-12-03, 7 avant le 2026-11-29) (64 bits, comme le
   support de cours) ; en TypeScript, un `bigint` (`7n`). Un bit va donc de 0 à 62. La migration
   `permissions_bigint` change le type et convertit les comptes existants vers le nouveau catalogue
   (`user` 3 → 7, `admin` 27 → 31, `demo` reste 1).
-- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (487). Envoyer `role` ou `permissions` à
+- **R304** `[test]` L'inscription (R120) crée toujours un compte `user` (2023). Envoyer `role` ou `permissions` à
   l'inscription → 400 (champ inconnu, R121). **Aucune route publique ne crée d'admin.**
 
 ### Vérification

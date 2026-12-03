@@ -229,7 +229,7 @@ describe('links with companies', () => {
 
   it('R205: a demo account reads offers but cannot write them', async () => {
     const created = await offer();
-    await setPermissions(me.user.id, 161n);
+    await setPermissions(me.user.id, 673n);
     expect((await call('GET', '/offers')).statusCode).toBe(200);
     const denied = await call('DELETE', `/offers/${created.id}`);
     expect(denied.statusCode).toBe(403);

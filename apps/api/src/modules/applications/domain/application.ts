@@ -263,3 +263,27 @@ function applyMove(
     },
   };
 }
+
+// --- automatic moves (SPEC R248, R249) ---
+
+/** SPEC R248: an interview moves these statuses to `interview`; the others stay. */
+export const MOVED_BY_AN_INTERVIEW: readonly ApplicationStatus[] = [
+  'sent',
+  'viewed',
+  'no_response',
+];
+
+/** SPEC R249: after this many days without any status change, `sent` or `viewed` → `no_response`. */
+export const STALE_AFTER_DAYS = 21;
+export const STALE_STATUSES: readonly ApplicationStatus[] = ['sent', 'viewed'];
+
+/** SPEC R249: an application whose last change is at or before this instant is stale. */
+export function staleCutoff(now: Date): Date {
+  return new Date(now.getTime() - STALE_AFTER_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/** The comments of the automatic moves (SPEC R248, R249), in French like the product. */
+export const AUTOMATIC_COMMENTS = {
+  interview: 'Entretien ajouté' as StatusComment,
+  stale: `Pas de réponse depuis ${STALE_AFTER_DAYS} jours` as StatusComment,
+};

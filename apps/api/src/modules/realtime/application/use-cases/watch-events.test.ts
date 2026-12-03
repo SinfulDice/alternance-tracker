@@ -71,7 +71,7 @@ describe('watchEvents (SPEC R322-R326)', () => {
 
   it('R326: stopping removes every subscription from the bus', () => {
     const { bus, stop, received } = setup();
-    expect(bus.listenerCount()).toBe(7); // one per forwarded event (R322, R298)
+    expect(bus.listenerCount()).toBe(8); // one per forwarded event (R322, R298)
 
     stop();
 

@@ -33,6 +33,11 @@ const TRANSLATIONS: Translations = {
     source,
     at: at.toISOString(),
   }),
+  'interview.scheduled': ({ interviewId, applicationId, scheduledAt }) => ({
+    interviewId,
+    applicationId,
+    scheduledAt: scheduledAt.toISOString(),
+  }),
 };
 
 /** The names of the events forwarded to the stream, in the order of the table. */

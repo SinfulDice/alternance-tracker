@@ -4,20 +4,21 @@
 
 ## Où on en est
 
-- `main` (local) = lot v1 du cœur métier + Swagger + console complète. Branche de travail `feat/core-domain`, au même point. 340 tests verts.
+- `main` (local) = lot v1 du cœur métier + Swagger + console complète. Branche `feat/core-domain` : en plus, lot v2 (2026-12-03, non commité au départ) : module `interviews`, R248 (événement entre contextes), R249 + planificateur R290. 381 tests verts.
+- Grille de notation retranscrite : `consignes/notation.md`. Pas d'oral : le README (« Points techniques ») porte chaque critère.
 - Grille de notation lue : Swagger, « core / contextes » et console ajoutés pour viser le maximum.
 - Rien n'est poussé.
 
 ## Prochaine étape
 
 1. Relire les règles « à relire » du SPEC : section 18 (Swagger), R105 et R297 (console), choix ⚠ de R241.
-2. Essayer `http://localhost:3000/api/v1/docs` et la console (`pnpm dev:web`) ; préparer la démo de l'oral.
+2. Essayer `http://localhost:3000/api/v1/docs` et la console (`pnpm dev:web`) ; vérifier le parcours qu'un correcteur suivrait depuis le README.
 3. Pousser (sur demande) avant vendredi, puis envoyer le lien + README (`consignes/rendu.md`).
-4. S'il reste du temps : entretiens (R250+) et passage automatique à `interview` (R248).
+4. Console web : pas encore de section Entretiens (non demandé par R297 pour le lot v2).
 
 ## Problèmes ouverts
 
 - Ajouter soi-même `ADMIN_EMAIL` / `ADMIN_PASSWORD` dans `apps/api/.env.example` et `.env`.
 - Choix ⚠ de R241 : `no_response` peut repartir vers `viewed`, `interview` ou `rejected`. À confirmer.
-- Préparer pour l'oral : `kind` à la place de `statusCode`, `shared/` = core, pourquoi Fastify ne valide pas avec les schémas Swagger.
+- Rendu sans oral : le README (section « Points techniques ») doit montrer chaque critère de `consignes/notation.md`.
 - Branche `claude/vigilant-hypatia-g3t4j8` : ancien module `offers`, remplacée ; à supprimer.
