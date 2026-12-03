@@ -74,3 +74,12 @@
 **Problèmes**
 
 - Le planificateur ne lançait rien (`onDone?.(…, await job.run())` n'évalue pas ses arguments) : corrigé.
+
+**Fait (suite : test dans Chrome)**
+
+- Front testé à la main dans Chrome : erreurs de connexion et d'inscription en français, création, changement de statut avec commentaire, entretien → passage auto en « entretien », annulation, refus vu en direct dans un 2ᵉ onglet, compte démo en lecture seule. Aucune erreur console.
+
+**Problèmes**
+
+- « à venir » montre aussi les entretiens d'une candidature refusée (conforme à R408, mais peut surprendre un correcteur).
+- Compte de test `chrome-test-1203@example.com` + candidature « Acme Robotics » restés dans la base de dev.
